@@ -11,6 +11,7 @@
  */
 
 #include "kis_tool_freehand.h"
+#include "../StickProArtistUi.h"
 #include <optional>
 #include <QPainter>
 #include <QRect>
@@ -347,6 +348,7 @@ void KisToolFreehand::beginPrimaryAction(KoPointerEvent *event)
     }
 
     initStroke(event);
+    if(currentPaintOpPreset()) StickProArtistUi::controller()->drawingActivity(currentPaintOpPreset()->name(),isEraser());
 }
 
 void KisToolFreehand::continuePrimaryAction(KoPointerEvent *event)
@@ -359,6 +361,7 @@ void KisToolFreehand::continuePrimaryAction(KoPointerEvent *event)
      * Actual painting
      */
     doStroke(event);
+    if(currentPaintOpPreset()) StickProArtistUi::controller()->drawingActivity(currentPaintOpPreset()->name(),isEraser());
 }
 
 void KisToolFreehand::endPrimaryAction(KoPointerEvent *event)

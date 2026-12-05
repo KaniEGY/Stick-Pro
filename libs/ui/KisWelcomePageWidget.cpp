@@ -45,6 +45,7 @@
 #include <KisPart.h>
 #include <KisKineticScroller.h>
 #include "KisMainWindow.h"
+#include "StickProUi.h"
 
 #include <utils/KisUpdaterBase.h>
 
@@ -118,6 +119,29 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
 {
     setupUi(this);
 
+    QPushButton *stickDraw = nullptr;
+    QPushButton *stickAnimate = nullptr;
+    auto *stickPanel = StickProUi::welcomePanel(this, &stickDraw, &stickAnimate);
+    if (auto *rootLayout = qobject_cast<QVBoxLayout *>(layout())) {
+        rootLayout->insertWidget(0, stickPanel);
+    } else if (layout()) {
+        layout()->addWidget(stickPanel);
+    } else {
+        stickPanel->hide();
+    }
+    connect(stickDraw, &QPushButton::clicked, this, [this] {
+        if (!m_mainWindow) return;
+        StickProUi::requestWelcomeMode(m_mainWindow, false);
+        slotNewFileClicked();
+        StickProUi::cancelWelcomeMode(m_mainWindow);
+    });
+    connect(stickAnimate, &QPushButton::clicked, this, [this] {
+        if (!m_mainWindow) return;
+        StickProUi::requestWelcomeMode(m_mainWindow, true);
+        slotNewFileClicked();
+        StickProUi::cancelWelcomeMode(m_mainWindow);
+    });
+
     // URLs that go to web browser...
     devBuildIcon->setIcon(KisIconUtils::loadIcon("warning"));
     devBuildLabel->setVisible(false);
@@ -180,16 +204,13 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
     // We want to enable updates by default, but allow the user the chance to
     // disable them before making a network connection when they see the option
     // the first time.
-    bool newsCheckEnabled, newsFirstStartup;
     {
         KisConfig cfg(false);
-        newsCheckEnabled = cfg.newsCheckEnabled();
-        newsFirstStartup = cfg.newsFirstStartup();
+        cfg.setNewsCheckEnabled(false);
         cfg.setNewsFirstStartup(false);
     }
-
-    m_enableNewsAction->setChecked(newsCheckEnabled);
-    enableNewsBox->setChecked(newsCheckEnabled);
+    m_enableNewsAction->setChecked(false);
+    enableNewsBox->setChecked(false);
 
 #ifdef ENABLE_UPDATERS
 #ifndef Q_OS_ANDROID
@@ -231,10 +252,28 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
 #endif // ifndef Q_OS_ANDROID
 #endif // ENABLE_UPDATERS
 
-    if (newsCheckEnabled && !newsFirstStartup) {
-        slotCheckNews();
-    } else {
-        newsWidget->hide();
+    // Do not check upstream news automatically from this development fork.
+    newsWidget->hide();
+    widgetRight->hide();
+    // Retain the upstream engine credit and manual, but remove unrelated
+    // news and promotional controls from the fork's launch screen.
+    supportKritaIcon->hide();
+    supportKritaLink->hide();
+    kritaWebsiteIcon->hide();
+    kritaWebsiteLink->hide();
+    userCommunityIcon->hide();
+    userCommunityLink->hide();
+    gettingStartedIcon->hide();
+    gettingStartedLink->hide();
+    stkSupport->hide();
+    startTitleLabel->setText(StickProUi::label("Projects","المشاريع"));
+    recentDocumentsLabel->setText(StickProUi::label("Recent projects","آخر المشاريع"));
+    helpTitleLabel->setText(StickProUi::label("Resources & credits","المراجع والحقوق"));
+    labelNoRecentDocs->setText(StickProUi::label("Your recent projects will appear here.","مشاريعك الأخيرة هتظهر هنا."));
+    if (auto *columns=qobject_cast<QHBoxLayout *>(dropFrameBorder->layout())) {
+        columns->setStretch(0,1);
+        columns->setStretch(1,3);
+        columns->setStretch(2,0);
     }
 
     // Drop area..
@@ -365,8 +404,8 @@ void KisWelcomePageWidget::slotUpdateThemeColors()
     kritaWebsiteLink->setText(QString("<a style=\"color: " + blendedColor.name() + " \" href=\"https://www.krita.org?" + analyticsString + "marketing-site" + "\">")
                               .append(i18n("Krita Website")).append("</a>"));
 
-    sourceCodeLink->setText(QString("<a style=\"color: " + blendedColor.name() + " \" href=\"https://invent.kde.org/graphics/krita\">")
-                            .append(i18n("Source Code")).append("</a>"));
+    sourceCodeLink->setText(QString("<a style=\"color: " + blendedColor.name() + " \" href=\"https://github.com/KaniEGY/Stick-Pro\">")
+                            .append(StickProUi::label("Stick Pro source code","سورس Stick Pro")).append("</a>"));
 
     poweredByKDELink->setText(QString("<a style=\"color: " + blendedColor.name() + " \" href=\"https://userbase.kde.org/What_is_KDE\">")
                               .append(i18n("Powered by KDE")).append("</a>"));
@@ -1016,9 +1055,9 @@ void KisWelcomePageWidget::recentFilesResized()
 
     int iconLength = KisRecentDocumentsModelWrapper::DEFALT_ICON_SIZE_LENGTH + spacing;
 
-    int currentSize = recentDocumentsListView->size().width()-scrollSize-2;
-    int iconAmount = floor(currentSize/iconLength);
-    int length = floor(currentSize / iconAmount)-spacing;
+    const int currentSize = qMax(1,recentDocumentsListView->size().width()-scrollSize-2);
+    const int iconAmount = qMax(1,currentSize / qMax(1,iconLength));
+    const int length = qBound(32,currentSize / iconAmount-spacing,256);
 
     recentDocumentsListView->setIconSize(QSize(length,length));
 }

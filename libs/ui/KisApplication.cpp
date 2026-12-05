@@ -6,6 +6,7 @@
  */
 
 #include "KisApplication.h"
+#include <StickProProfile.h>
 
 #include <stdlib.h>
 #ifdef Q_OS_WIN
@@ -230,6 +231,9 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     : QtSingleApplication(key, argc, argv)
     , d(new Private)
 {
+    if (key.startsWith(QStringLiteral("StickProPreview1"))) {
+        StickProProfile::initializeIdentity();
+    }
 #ifdef Q_OS_ANDROID
     // The hardware renderer backend on Android doesn't support proper stacking,
     // causing windows with QtQuick widgets to always stack behind everything
@@ -243,7 +247,7 @@ KisApplication::KisApplication(const QString &key, int &argc, char **argv)
     QCoreApplication::addLibraryPath(QCoreApplication::applicationDirPath());
 
 #ifndef Q_OS_MACOS
-    setWindowIcon(KisIconUtils::loadIcon("krita-branding"));
+    setWindowIcon(QIcon(QStringLiteral(":/stick-pro-branding.svg")));
 #endif
 
            // if style is set from config, try to load that
@@ -1297,7 +1301,7 @@ void KisApplication::resetConfig()
     
     // find user settings file
     const QString configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    QString kritarcPath = configPath + QStringLiteral("/kritarc");
+    QString kritarcPath = configPath + QStringLiteral("/stickprorc");
     
     QFile kritarcFile(kritarcPath);
     

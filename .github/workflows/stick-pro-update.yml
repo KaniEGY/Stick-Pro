@@ -1,0 +1,20 @@
+name: Stick Pro updater tests
+on:
+  push:
+    branches: ['stick-pro/**']
+    paths:
+      - 'stick-pro/stick-pro-update.ps1'
+      - 'stick-pro/tests/update/**'
+      - '.github/workflows/stick-pro-update.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-updater:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test installer in Windows PowerShell 5.1
+        shell: powershell
+        run: '& ./stick-pro/tests/update/test-updater.ps1'

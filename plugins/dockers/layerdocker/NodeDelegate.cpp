@@ -7,6 +7,7 @@
 */
 #include "kis_config.h"
 #include "NodeDelegate.h"
+#include "../../../libs/ui/StickProTimelineStyle.h"
 #include "kis_node_model.h"
 #include "NodeToolTip.h"
 #include "NodeView.h"
@@ -141,6 +142,11 @@ void NodeDelegate::paint(QPainter *p, const QStyleOptionViewItem &o, const QMode
             drawAnimatedDecoration(p, option, index);
 
             drawProgressBar(p, option, index);
+            if (option.state & QStyle::State_Selected) {
+                StickProTimelineStyle::layerAccent(p, option.rect,
+                    option.palette.color(QPalette::Highlight),
+                    option.direction == Qt::RightToLeft);
+            }
         }
     }
     p->restore();

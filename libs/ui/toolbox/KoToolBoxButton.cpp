@@ -5,6 +5,7 @@
  */
 
 #include "KoToolBoxButton_p.h"
+#include "../StickProToolIcons.h"
 
 #include <kis_debug.h>
 
@@ -24,7 +25,9 @@ KoToolBoxButton::KoToolBoxButton(KoToolAction *toolAction, QWidget *parent)
     // ensure same L&F
     setCheckable(true);
     setAutoRaise(true);
-    setIcon(kisIcon(m_toolAction->iconName()));
+    const QIcon cartoonIcon=StickProToolIcons::iconFor(m_toolAction->id());
+    setIcon(cartoonIcon.isNull() ? kisIcon(m_toolAction->iconName()) : cartoonIcon);
+    setStyleSheet(StickProToolIcons::buttonStyle());
 
     // only a fallback
     setToolTip(m_toolAction->toolTip());

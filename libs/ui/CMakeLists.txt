@@ -743,6 +743,26 @@ target_link_libraries(kritaui
         kritaresources
 )
 
+# Optional sound effects; an unavailable multimedia backend must not block the editor.
+if(NOT ANDROID)
+    # Query the optional module directly. A second find_package(Qt5 ... COMPONENTS
+    # Multimedia) can mark the already-required umbrella Qt5 package NOT FOUND
+    # if KDE's Qt distribution omits Multimedia, breaking feature_summary().
+    find_package(Qt${QT_MAJOR_VERSION}Multimedia QUIET CONFIG)
+    set_package_properties(Qt${QT_MAJOR_VERSION}Multimedia PROPERTIES TYPE OPTIONAL)
+    if(TARGET Qt${QT_MAJOR_VERSION}::Multimedia)
+        target_link_libraries(kritaui PRIVATE Qt${QT_MAJOR_VERSION}::Multimedia)
+        target_compile_definitions(kritaui PRIVATE STICKPRO_HAS_MULTIMEDIA=1)
+    elseif(WIN32)
+        target_sources(kritaui PRIVATE StickProNativeSound.cpp)
+        target_link_libraries(kritaui PRIVATE winmm)
+        target_compile_definitions(kritaui PRIVATE STICKPRO_HAS_WINMM=1)
+        message(STATUS "Stick Pro: using Windows native WinMM sound fallback")
+    else()
+        message(STATUS "Stick Pro: Qt Multimedia unavailable; drawing/audio effects disabled")
+    endif()
+endif()
+
 if (KRITA_USE_SURFACE_COLOR_MANAGEMENT_API)
     target_link_libraries(kritaui
         PRIVATE

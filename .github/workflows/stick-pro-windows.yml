@@ -1,0 +1,142 @@
+name: Stick Pro native Windows build
+on:
+  push:
+    branches: ['stick-pro/**']
+    paths:
+      - '.github/workflows/stick-pro-windows.yml'
+      - 'stick-pro/*.ps1'
+      - 'libs/ui/CMakeLists.txt'
+      - 'libs/ui/StickPro*.h'
+      - 'libs/ui/KisWelcomePageWidget.cpp'
+      - 'libs/ui/KisMainWindow.cpp'
+      - 'CMakeLists.txt'
+      - 'krita/CMakeLists.txt'
+      - 'krita/main.cc'
+      - 'krita/data/splash/*.qrc'
+      - 'libs/ui/kis_splash_screen.cpp'
+      - 'libs/ui/KisApplication.cpp'
+      - 'libs/ui/dialogs/kis_about_application.cpp'
+      - 'stick-pro/branding/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stick-pro-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare official compatible LLVM-MinGW toolchain
+        run: |
+          New-Item -ItemType Directory -Force C:\sp | Out-Null
+          $zip='C:\sp\llvm.zip'
+          Invoke-WebRequest 'https://github.com/mstorsjo/llvm-mingw/releases/download/20251118/llvm-mingw-20251118-ucrt-x86_64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd14a2022c095b83404b64a249406478d852821d31beaa32abe31c932832b3538') { throw 'Toolchain hash mismatch' }
+          Expand-Archive $zip C:\sp
+          Remove-Item $zip
+      - name: Fetch KDE dependency environment (Qt5)
+        run: |
+          Set-Location C:\sp
+          git clone --depth=1 --branch master https://invent.kde.org/packaging/krita-deps-management.git
+          if ($LASTEXITCODE -ne 0) { throw 'KDE dependency clone failed' }
+          git clone --depth=1 https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          if ($LASTEXITCODE -ne 0) { throw 'KDE CI utilities clone failed' }
+          git -C krita-deps-management rev-parse HEAD | Out-File "$env:GITHUB_WORKSPACE/dependency-revisions.log"
+          git -C krita-deps-management/ci-utilities rev-parse HEAD | Out-File "$env:GITHUB_WORKSPACE/dependency-revisions.log" -Append
+          python -m venv PythonEnv
+          if ($LASTEXITCODE -ne 0) { throw 'Python venv failed' }
+          & .\PythonEnv\Scripts\python.exe -m pip install -r krita-deps-management/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Python dependencies failed' }
+          $ninja=Split-Path (Get-Command ninja).Source
+          $llvm='C:\sp\llvm-mingw-20251118-ucrt-x86_64'
+          & .\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env -v C:\sp\PythonEnv -p "$llvm\bin" -p "$llvm\x86_64-w64-mingw32\bin" -p $ninja 2>&1 | Tee-Object "$env:GITHUB_WORKSPACE/dependency-setup.log"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path C:\sp\env.bat) -or -not (Test-Path C:\sp\_install)) { throw 'KDE dependency setup failed' }
+      - name: Inspect installed Qt modules
+        run: |
+          $root='C:\sp\_install\lib\cmake'
+          foreach ($module in @('Qt5','Qt5Core','Qt5Gui','Qt5Widgets','Qt5Xml','Qt5Network','Qt5PrintSupport','Qt5Svg','Qt5Test','Qt5Concurrent','Qt5Sql')) {
+            $config=Join-Path $root "$module/${module}Config.cmake"
+            if (!(Test-Path $config)) { throw "Required Qt config missing: $config" }
+            Write-Host "Found $module"
+          }
+          if (Test-Path (Join-Path $root 'Qt5Multimedia/Qt5MultimediaConfig.cmake')) {
+            Write-Host 'Optional Qt Multimedia present'
+          } else {
+            Write-Host 'Optional Qt Multimedia absent; audio effects will be disabled'
+          }
+      - name: Configure native engine with explicit LLVM-MinGW compiler
+        shell: cmd
+        run: |
+          call C:\sp\env.bat
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\stick-pro\build-windows.ps1" -DependencyPrefix C:\sp\_install -BuildDir C:\sp\b -InstallDir C:\sp\_install -CompilerBin C:\sp\llvm-mingw-20251118-ucrt-x86_64\bin -LogDir "%GITHUB_WORKSPACE%\native-diagnostics" -ConfigureOnly
+          if errorlevel 1 exit /b 1
+      - name: Compile and install native engine
+        shell: cmd
+        run: |
+          call C:\sp\env.bat
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\stick-pro\build-windows.ps1" -DependencyPrefix C:\sp\_install -BuildDir C:\sp\b -InstallDir C:\sp\_install -CompilerBin C:\sp\llvm-mingw-20251118-ucrt-x86_64\bin -LogDir "%GITHUB_WORKSPACE%\native-diagnostics" -SkipConfigure -Jobs 4
+          if errorlevel 1 exit /b 1
+      - name: Verify executable exists
+        run: |
+          Get-Item C:\sp\_install\bin\StickPro.exe
+          Get-FileHash C:\sp\_install\bin\StickPro.exe
+          if (-not (Test-Path C:\sp\_install\bin\krita.dll)) { throw 'Krita engine DLL missing' }
+      - name: Stage the portable Windows runtime
+        run: |
+          & ./stick-pro/package-windows.ps1 -InstallDir C:\sp\_install -CompilerBin C:\sp\llvm-mingw-20251118-ucrt-x86_64\bin -OutputDir "$env:GITHUB_WORKSPACE\preview"
+      - name: Test update installer with valid and hostile local packages
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File stick-pro/tests/update/test-updater.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Update installer tests failed' }
+      - name: Smoke test the actual packaged engine
+        run: |
+          & ./stick-pro/smoke-windows.ps1 -Stage "$env:GITHUB_WORKSPACE\preview\StickPro-Preview" -DiagnosticDir "$env:GITHUB_WORKSPACE\native-diagnostics\runtime"
+      - name: Archive the tested development preview
+        run: |
+          $version=(Get-Content 'preview/StickPro-Preview/stick-pro-version.txt' -Raw).Trim()
+          if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid package version'}
+          $name="StickPro-v${version}-Windows-x64.zip"
+          & 7z a -tzip -mx=3 "$env:GITHUB_WORKSPACE\$name" "$env:GITHUB_WORKSPACE\preview\StickPro-Preview"
+          if ($LASTEXITCODE -ne 0) { throw 'Preview compression failed' }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content "$name.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickPro-Windows-x64-Preview
+          path: |
+            StickPro-v*-Windows-x64.zip
+            StickPro-v*-Windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Collect diagnostics on the workspace drive
+        if: always()
+        run: |
+          $dest=Join-Path $env:GITHUB_WORKSPACE 'native-diagnostics'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          foreach ($file in @('dependency-revisions.log','dependency-setup.log')) {
+            if (Test-Path $file) { Copy-Item $file $dest -Force }
+          }
+          foreach ($file in @('C:\sp\b\CMakeFiles\CMakeConfigureLog.yaml','C:\sp\b\CMakeCache.txt','C:\sp\b\CMakeFiles\CMakeError.log','C:\sp\b\CMakeFiles\CMakeOutput.log')) {
+            if (Test-Path $file) { Copy-Item $file $dest -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-build-diagnostics
+          path: native-diagnostics/
+          if-no-files-found: warn

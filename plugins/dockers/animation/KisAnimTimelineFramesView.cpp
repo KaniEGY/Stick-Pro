@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QDropEvent>
 #include <QMenu>
+#include <klocalizedstring.h>
 #include <QScrollBar>
 #include <QScroller>
 #include <QDrag>
@@ -999,6 +1000,14 @@ void KisAnimTimelineFramesView::mousePressEvent(QMouseEvent *event)
             KisActionManager::safePopulateMenu(&menu, "mirror_frames", m_d->actionMan);
             menu.addSeparator();
             menu.addAction(m_d->multiframeColorSelectorAction);
+            if (index.isValid() && selectionModel()->isSelected(index)) {
+                menu.addSeparator();
+                menu.addAction(i18n("Deselect frames"), this, [this] {
+                    selectionModel()->clearSelection();
+                    slotUpdateFrameActions();
+                    viewport()->update();
+                });
+            }
             menu.exec(event->globalPos());
         }
         

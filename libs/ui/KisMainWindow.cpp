@@ -47,6 +47,9 @@
 #include <QTemporaryDir>
 #include <QScrollArea>
 #include <QActionGroup>
+#include "StickProUi.h"
+#include "StickProArtistUi.h"
+#include "StickProUpdate.h"
 
 #include <kactioncollection.h>
 #include <kactionmenu.h>
@@ -116,6 +119,7 @@
 #include "kis_canvas2.h"
 #include "kis_canvas_controller.h"
 #include "kis_canvas_resource_provider.h"
+#include <brushengine/kis_paintop_preset.h>
 #include "kis_clipboard.h"
 #include "kis_config.h"
 #include "kis_config_notifier.h"
@@ -692,6 +696,29 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         menuBar()->setVisible(true);
     }
 
+    StickProUi::styleWorkspaceDocks(this);
+    StickProUi::installModeToolbar(this);
+    StickProUi::installDocumentActions(this, {
+        actionCollection()->action(QStringLiteral("file_new")),
+        actionCollection()->action(QStringLiteral("file_open")),
+        actionCollection()->action(QStringLiteral("file_save")),
+        actionCollection()->action(QStringLiteral("edit_undo")),
+        actionCollection()->action(QStringLiteral("edit_redo"))
+    });
+    StickProArtistUi::install(this, {
+        actionCollection()->action(QStringLiteral("file_new")),
+        actionCollection()->action(QStringLiteral("file_open")),
+        actionCollection()->action(QStringLiteral("edit_undo")),
+        actionCollection()->action(QStringLiteral("edit_redo"))
+    }, [this]() -> QString {
+        if(!activeView() || !viewManager() || !viewManager()->canvasResourceProvider())return {};
+        const auto preset=viewManager()->canvasResourceProvider()->currentPreset();
+        return preset ? preset->name() : QString();
+    });
+    connect(this, &KisMainWindow::documentSaved, this, [] {
+        StickProArtistUi::controller()->successfulSave();
+    });
+    StickProUpdate::install(this);
     this->winId(); // Ensures the native window has been created.
 
 #ifdef Q_OS_ANDROID
@@ -1259,6 +1286,12 @@ KisView* KisMainWindow::addViewAndNotifyLoadingCompleted(KisDocument *document,
 
     KisView *view = KisPart::instance()->createView(document, d->viewManager, this);
     addView(view, subWindow);
+    if (auto *canvasOnly=d->viewManager->actionCollection()->action("view_show_canvas_only")) {
+        if (!canvasOnly->isChecked()) StickProUi::setWelcomeActive(this,false);
+    } else {
+        StickProUi::setWelcomeActive(this,false);
+    }
+    StickProUi::finishWelcomeMode(this);
 
     Q_EMIT guiLoadingFinished();
 
@@ -1802,10 +1835,11 @@ void KisMainWindow::adjustLayoutForWelcomePage()
     }
     QList<QToolBar *> toolbars = findChildren<QToolBar *>();
     for (QToolBar *toolbar : toolbars) {
-        if (toolbar->objectName() != "mainToolBar") {
+        if (toolbar->objectName() != "mainToolBar" && toolbar->objectName() != "stickProModeToolbar") {
             toolbar->hide();
         }
     }
+    StickProUi::setWelcomeActive(this,true);
 }
 
 void KisMainWindow::setActiveView(KisView* view)
