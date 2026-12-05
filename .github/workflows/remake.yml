@@ -1,0 +1,27 @@
+name: Stick Pro Rust remake
+on:
+  push:
+    branches: ['remake/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --all-targets
+      - run: cargo build --release
+      - name: Package development executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/stick-pro.exe dist/StickPro.exe
+          Copy-Item README.md,LICENSE dist/
+          Get-FileHash dist/StickPro.exe -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickPro-Rust-Development-Windows
+          path: dist/
+          if-no-files-found: error
