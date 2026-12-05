@@ -14,11 +14,16 @@ A clean-room Rust implementation of a drawing and 2D animation studio. The exist
 ## Second development milestone
 - Separate brush geometry and design system modules; adjustable freehand smoothing, endpoint preservation and single-click drawing/whole-stroke erasing.
 - Persisted appearance controls: corner radius, UI scale, dark/light standard widgets, accent and smoothing. Custom canvas/timeline chrome remains dark.
-- Avoid cloning existing frame contents when editing existing keys; reject saves larger than the load limit.
+- Brush geometry is separated from the app; freehand smoothing, endpoint preservation and single-click marks are supported.
+- Undo/redo stores layer-level deltas for normal edits, with full snapshots only for layer-stack structure changes; history is capped by entry count and estimated memory.
+- Automatic recovery snapshots are written every 20 seconds while dirty, restored through a startup choice, and removed after a successful save or explicit discard.
+- Timeline drag uses pointer displacement from drag start rather than repeatedly accumulating egui drag deltas.
+- Panel widths/heights, corner radius, UI scale, theme, brush smoothing, accent, zoom and timeline cell width persist locally.
+- Project and recovery saves are atomic and bounded by the same 64 MiB limit.
 - Added brush geometry tests. Pressure, raster brush engine and full runtime UI verification are still pending.
 
 ## Not yet implemented
-A production raster/brush engine, pressure and tilt, custom brush import, masks, blending modes, fill, pixel eraser, selection transforms, KRA/PSD import, video export, artist system, sound, Arabic shaping/localization, advanced workspace presets, crash recovery and an installer/updater are future work. Preview uses CPU rendering and vector strokes; no feature parity or runtime performance claims. Existing project formats are not compatible with this first model. The reference UI is a design direction, not a screenshot of this application.
+A production raster/brush engine, pressure and tilt, custom brush import, masks, blending modes, fill, pixel eraser, selection transforms, KRA/PSD import, video export, artist system, sound, Arabic shaping/localization, advanced workspace presets, a production installer/updater are future work. Preview uses CPU rendering and vector strokes; no feature parity or runtime performance claims. Existing project formats are not compatible with this first model. The reference UI is a design direction, not a screenshot of this application.
 
 ## License status
 The new source's licensing policy is pending the repository owner's decision. Third-party dependencies retain their licenses. The older fork's history and licensing remain unchanged. Do not treat development artifacts as a public release.

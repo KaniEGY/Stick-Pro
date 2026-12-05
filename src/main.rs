@@ -3,9 +3,12 @@ mod model;
 mod render;
 mod brush;
 mod design;
+mod history;
+mod recovery;
 use design::{BG,PANEL,GREEN};
 use eframe::egui::{self,Color32,Pos2,Rect,RichText,Stroke,Sense,Vec2,StrokeKind};
 use model::{Project,Layer,Frame,Mark,Cell,MAX_FRAMES,MAX_LAYERS};
+use history::HistoryEntry;
 use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration}};
 #[derive(Clone,Copy,PartialEq,Debug)]
 enum Tool{Pen,Marker,Eraser,Line,Rectangle,Ellipse,Hand}
@@ -14,20 +17,22 @@ const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen"),(Tool::Marker,"Marker"),(Tool::Er
 enum Mode{Draw,Animate}
 struct App{
     p:Project, path:Option<PathBuf>, layer:usize,time:u32, selected:BTreeSet<Cell>,
-    undo:Vec<Project>,redo:Vec<Project>, dirty:bool, mode:Mode,tool:Tool,
+    undo:Vec<HistoryEntry>,redo:Vec<HistoryEntry>, dirty:bool, mode:Mode,tool:Tool,
     color:Color32,accent:Color32,width:f32,opacity:f32,zoom:f32,pan:Vec2,
     draft:Option<Mark>, erase_before:Option<Project>,play:bool,last_tick:Instant,
     onion:bool,settings:bool,status:String,drag:Option<Cell>,drag_shift:i32,
-    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<(Color32,u8,u32,bool)>, smoothing:f32, radius:u8, ui_scale:f32, light:bool, stroke_end:Option<[f32;2]>,
+    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<(Color32,u8,u32,bool)>, smoothing:f32, radius:u8, ui_scale:f32, light:bool, stroke_end:Option<[f32;2]>, recovery_file:Option<PathBuf>, recovery:Option<recovery::Snapshot>, pending_recovery:bool, autosave_last:Instant,
 }
 impl Default for App{
-    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None,smoothing:0.35,radius:9,ui_scale:1.,light:false,stroke_end:None}}
+    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None,smoothing:0.35,radius:9,ui_scale:1.,light:false,stroke_end:None,recovery_file:recovery::default_path(),recovery:None,pending_recovery:false,autosave_last:Instant::now()}}
 }
 #[derive(serde::Serialize,serde::Deserialize)]
-struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32, #[serde(default="default_smoothing")] smoothing:f32, #[serde(default="default_radius")] radius:u8, #[serde(default="default_scale")] ui_scale:f32, #[serde(default)] light:bool }
+struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32, #[serde(default="default_smoothing")] smoothing:f32, #[serde(default="default_radius")] radius:u8, #[serde(default="default_scale")] ui_scale:f32, #[serde(default)] light:bool, #[serde(default="default_layer_width")] layer_width:f32, #[serde(default="default_timeline_height")] timeline_height:f32 }
 fn default_smoothing()->f32{0.35}
 fn default_radius()->u8{9}
 fn default_scale()->f32{1.}
+fn default_layer_width()->f32{240.}
+fn default_timeline_height()->f32{222.}
 impl App{
     fn from_context(cc:&eframe::CreationContext<'_>)->Self{
         let mut app=Self::default();
@@ -38,31 +43,67 @@ impl App{
             if p.smoothing.is_finite(){app.smoothing=p.smoothing.clamp(0.,0.9);}
             app.radius=p.radius.min(18);app.light=p.light;
             if p.ui_scale.is_finite(){app.ui_scale=p.ui_scale.clamp(0.8,1.4);}
+            if p.layer_width.is_finite(){app.layer_width=p.layer_width.clamp(180.,500.);}
+            if p.timeline_height.is_finite(){app.timeline_height=p.timeline_height.clamp(110.,500.);}
+        }
+        if let Some(path)=app.recovery_file.clone(){
+            match recovery::load(&path){
+                Ok(Some(snapshot))=>{app.recovery=Some(snapshot);app.pending_recovery=true;app.status="An unsaved recovery session was found".into();}
+                Ok(None)=>{},
+                Err(e)=>app.status=format!("Recovery file could not be read: {e}"),
+            }
         }
         app
     }
     fn snapshot(&mut self,old:Project){
-        if old==self.p{return}
-        if self.undo.len()>=24{self.undo.remove(0);}
-        self.undo.push(old);self.redo.clear();self.dirty=true;
+        if let Some(entry)=HistoryEntry::between(old,&self.p){
+            const MAX_HISTORY_BYTES:usize=96*1024*1024;
+            const MAX_HISTORY_ENTRIES:usize=40;
+            if entry.estimated_bytes()>MAX_HISTORY_BYTES{
+                self.undo.clear();self.redo.clear();
+                self.status="Undo history reset: this edit was too large to retain safely".into();
+            }else{
+                self.undo.push(entry);
+                while self.undo.len()>MAX_HISTORY_ENTRIES||
+                    self.undo.iter().map(HistoryEntry::estimated_bytes).sum::<usize>()>MAX_HISTORY_BYTES{
+                    if self.undo.len()<=1{break}
+                    self.undo.remove(0);
+                }
+                self.redo.clear();
+            }
+            self.dirty=true;
+        }
+    }
+    fn clear_recovery(&mut self){recovery::remove(self.recovery_file.as_deref());self.recovery=None;}
+    fn autosave(&mut self){
+        if !self.dirty||self.pending_recovery||self.autosave_last.elapsed()<Duration::from_secs(20){return}
+        if let Some(path)=self.recovery_file.clone(){
+            let original=self.path.as_ref().map(|p|p.to_string_lossy().into_owned());
+            match recovery::save(&path,&self.p,original){
+                Ok(())=>self.status="Automatic recovery snapshot saved".into(),
+                Err(e)=>self.status=format!("Automatic recovery failed: {e}"),
+            }
+        }
+        self.autosave_last=Instant::now();
     }
     fn normalize(&mut self){
         self.layer=self.layer.min(self.p.layers.len()-1);self.time=self.time.min(self.p.length-1);
         self.selected.retain(|&(l,t)|self.p.layers.get(l).is_some_and(|x|x.keys.contains_key(&t)));
     }
-    fn undo(&mut self){if let Some(p)=self.undo.pop(){self.redo.push(std::mem::replace(&mut self.p,p));self.normalize();self.dirty=true;}}
-    fn redo(&mut self){if let Some(p)=self.redo.pop(){self.undo.push(std::mem::replace(&mut self.p,p));self.normalize();self.dirty=true;}}
+    fn undo(&mut self){if let Some(entry)=self.undo.pop(){entry.apply_before(&mut self.p);self.redo.push(entry);self.normalize();self.dirty=true;}}
+    fn redo(&mut self){if let Some(entry)=self.redo.pop(){entry.apply_after(&mut self.p);self.undo.push(entry);self.normalize();self.dirty=true;}}
     fn save(&mut self){
         let Some(path)=self.path.clone().or_else(||rfd::FileDialog::new().add_filter("Stick project",&["stick"]).set_file_name("Untitled.stick").save_file()) else{return};
-        match self.p.save(&path){Ok(())=>{self.path=Some(path);self.dirty=false;self.status="Project saved".into()},Err(e)=>self.status=e}
+        match self.p.save(&path){Ok(())=>{self.path=Some(path);self.dirty=false;self.clear_recovery();self.status="Project saved".into()},Err(e)=>self.status=e}
     }
     fn open(&mut self){
         if self.dirty{self.status="Save the current project before opening another.".into();return}
         if let Some(path)=rfd::FileDialog::new().add_filter("Stick project",&["stick"]).pick_file(){
-            match Project::load(&path){Ok(p)=>{self.p=p;self.path=Some(path);self.layer=0;self.time=0;self.selected.clear();self.undo.clear();self.redo.clear();self.play=false;self.status="Project opened".into()},Err(e)=>self.status=e}
+            match Project::load(&path){Ok(p)=>{self.p=p;self.path=Some(path);self.layer=0;self.time=0;self.selected.clear();self.undo.clear();self.redo.clear();self.play=false;self.dirty=false;self.clear_recovery();self.status="Project opened".into()},Err(e)=>self.status=e}
         }
     }
     fn new_project(&mut self){
+        self.clear_recovery();
         self.p=Project::default();self.path=None;self.undo.clear();self.redo.clear();self.selected.clear();self.layer=0;self.time=0;self.play=false;self.dirty=false;self.draft=None;self.erase_before=None;self.pan=Vec2::ZERO;self.status="New project".into();
     }
     fn export(&mut self){
@@ -157,7 +198,7 @@ impl App{
         });
     }
     fn layers(&mut self,ctx:&egui::Context){
-        egui::SidePanel::right("layers").default_width(self.layer_width).min_width(180.).show(ctx,|ui|{
+        let panel=egui::SidePanel::right("layers").default_width(self.layer_width).min_width(180.).show(ctx,|ui|{
             ui.horizontal(|ui|{
                 ui.heading("Layers");
                 if ui.button("+").clicked()&&self.p.layers.len()<MAX_LAYERS{
@@ -197,10 +238,11 @@ impl App{
             ui.separator();ui.label(RichText::new("STICK / Studio").color(self.accent));
             ui.small("Independent drawing engine • Remake");
         });
+        self.layer_width=panel.response.rect.width().clamp(180.,500.);
     }
     fn timeline(&mut self,ctx:&egui::Context){
         if self.mode==Mode::Draw{return}
-        egui::TopBottomPanel::bottom("timeline").resizable(true).default_height(self.timeline_height).min_height(110.).show(ctx,|ui|{
+        let panel=egui::TopBottomPanel::bottom("timeline").resizable(true).default_height(self.timeline_height).min_height(110.).show(ctx,|ui|{
             ui.horizontal_wrapped(|ui|{
                 ui.heading(RichText::new("Timeline").color(self.accent));
                 if ui.button(if self.play{"Pause"}else{"Play"}).clicked(){self.play=!self.play;self.last_tick=Instant::now();}
@@ -260,7 +302,7 @@ impl App{
                         if t==self.time{p.line_segment([r.left_top(),r.left_bottom()],Stroke::new(1.5,self.accent));}
                         if res.clicked(){action=Some((0,l,t,ctx.input(|i|i.modifiers.ctrl||i.modifiers.command)));}
                         if res.drag_started()&&key.is_some(){if !selected{self.selected=BTreeSet::from([cell]);}self.drag=Some(cell);self.drag_shift=0;self.drag_distance=0.;}
-                        if self.drag==Some(cell)&&res.dragged(){self.drag_distance+=res.drag_delta().x;self.drag_shift=(self.drag_distance/cw).round() as i32;}
+                        if self.drag==Some(cell)&&res.dragged(){self.drag_distance=res.drag_delta().x;self.drag_shift=(self.drag_distance/cw).round() as i32;}
                         if self.drag==Some(cell)&&res.drag_stopped(){move_delta=self.drag_shift;self.drag=None;self.drag_shift=0;action=Some((3,l,t,false));}
                         res.context_menu(|ui|{
                             if ui.button("Delete selected keyframes").clicked(){if !selected{self.selected=BTreeSet::from([cell]);}action=Some((1,l,t,false));ui.close_menu();}
@@ -275,9 +317,10 @@ impl App{
             if let Some(origin)=self.drag{ui.small(format!("Moving frame {} by {:+} cells",origin.1+1,self.drag_shift));}
             ui.small("Ctrl + click: multi-select   •   Drag: move keys   •   Delete: remove keys");
         });
+        self.timeline_height=panel.response.rect.height().clamp(110.,500.);
     }
     fn canvas(&mut self,ctx:&egui::Context){
-        egui::CentralPanel::default().frame(egui::Frame::default().fill(BG)).show(ctx,|ui|{
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(if self.light{Color32::from_rgb(238,240,245)}else{BG})).show(ctx,|ui|{
             let avail=ui.available_size();let (r,res)=ui.allocate_exact_size(avail.max(Vec2::ZERO),Sense::click_and_drag());
             let fit=(r.width()/self.p.width as f32).min(r.height()/self.p.height as f32).max(0.001)*0.94*self.zoom;
             let canvas=Rect::from_center_size(r.center()+self.pan,Vec2::new(self.p.width as f32*fit,self.p.height as f32*fit));
@@ -365,10 +408,37 @@ fn icon(p:&egui::Painter,r:Rect,tool:Tool,c:Color32){
 }
 impl eframe::App for App{
     fn save(&mut self,storage:&mut dyn eframe::Storage){
-        eframe::set_value(storage,"stick.preferences.v1",&Preferences{accent:[self.accent.r(),self.accent.g(),self.accent.b()],cell_width:self.cell_width,zoom:self.zoom,smoothing:self.smoothing,radius:self.radius,ui_scale:self.ui_scale,light:self.light});
+        eframe::set_value(storage,"stick.preferences.v1",&Preferences{accent:[self.accent.r(),self.accent.g(),self.accent.b()],cell_width:self.cell_width,zoom:self.zoom,smoothing:self.smoothing,radius:self.radius,ui_scale:self.ui_scale,light:self.light,layer_width:self.layer_width,timeline_height:self.timeline_height});
     }
     fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
         self.theme(ctx);
+        if self.pending_recovery{
+            let mut choice=0;
+            egui::CentralPanel::default().show(ctx,|ui|{
+                ui.vertical_centered(|ui|{
+                    ui.add_space(110.);
+                    ui.heading(RichText::new("Welcome back to Stick Pro").color(self.accent).size(27.));
+                    ui.add_space(12.);
+                    ui.label("An automatic recovery snapshot from your previous session was found.");
+                    ui.label("Restore it to continue, or discard it and start fresh.");
+                    ui.add_space(18.);
+                    if ui.button(RichText::new("Restore recovered project").strong().color(self.accent)).clicked(){choice=1;}
+                    if ui.button("Discard recovery").clicked(){choice=2;}
+                });
+            });
+            if choice==1{
+                if let Some(snapshot)=self.recovery.take(){
+                    self.p=snapshot.project;self.path=snapshot.original_path.map(PathBuf::from);
+                    self.layer=0;self.time=0;self.selected.clear();self.undo.clear();self.redo.clear();
+                    self.play=false;self.dirty=true;self.normalize();self.status="Unsaved project recovered".into();
+                    self.autosave_last=Instant::now();
+                }
+                self.pending_recovery=false;
+            }else if choice==2{self.clear_recovery();self.pending_recovery=false;self.status="Recovery discarded".into();}
+            ctx.request_repaint_after(Duration::from_millis(150));
+            return;
+        }
+        if self.dirty{ctx.request_repaint_after(Duration::from_secs(2));}
         if self.play{
             let interval=Duration::from_secs_f64(1./self.p.fps as f64);let elapsed=self.last_tick.elapsed();
             if elapsed>=interval{let steps=(elapsed.as_secs_f64()/interval.as_secs_f64()).floor() as u32;self.time=(self.time+steps%self.p.length)%self.p.length;self.last_tick=Instant::now();}
@@ -402,9 +472,10 @@ impl eframe::App for App{
         if self.pending_close{egui::Window::new("Close Stick Pro?").collapsible(false).show(ctx,|ui|{
             ui.label("The project has unsaved changes.");
             if ui.button("Save and close").clicked(){self.save();if !self.dirty{self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}}
-            if ui.button("Discard and close").clicked(){self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
+            if ui.button("Discard and close").clicked(){self.clear_recovery();self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
             if ui.button("Cancel").clicked(){self.pending_close=false;}
         });}
+        self.autosave();
     }
 }
 fn main()->eframe::Result<()>{
