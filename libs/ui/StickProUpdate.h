@@ -160,7 +160,9 @@ inline void download(QMainWindow *window,QPushButton *button,QNetworkAccessManag
         auto *process=new QProcess(button);
         auto *busy=new QProgressDialog(StickProUi::label("Installing the new version in a separate folder…","جاري تثبيت الإصدار الجديد في مجلد مستقل…"),QString(),0,0,window);
         busy->setCancelButton(nullptr);busy->setWindowModality(Qt::WindowModal);busy->setMinimumDuration(0);busy->setAutoClose(false);busy->show();
+        // Keep the verified archive and its temp directory alive until the child exits.
         auto done=[=](bool success){
+            Q_UNUSED(state);
             busy->close();busy->deleteLater();button->setEnabled(true);
             process->deleteLater();
             if(success){

@@ -88,9 +88,10 @@ int main(int argc, char **argv)
     check(StickProArtistUi::toneWav(StickProArtistUi::Event::Pencil)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Marker),"distinct drawing sounds");
     check(StickProArtistUi::toneWav(StickProArtistUi::Event::Eraser)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Soft),"distinct eraser sound");
     using UpdateResult=StickProUpdate::Result;
-    check(StickProUpdate::evaluate(R"({"tag_name":"v0.2.0","draft":false,"prerelease":false})")==UpdateResult::Newer,"newer release");
-    check(StickProUpdate::evaluate(R"({"tag_name":"v0.1.0","draft":false,"prerelease":false})")==UpdateResult::Current,"same release");
-    check(StickProUpdate::evaluate(R"({"tag_name":"v0.0.9","draft":false,"prerelease":false})")==UpdateResult::Current,"older release");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v999.0.0","draft":false,"prerelease":false})")==UpdateResult::Newer,"newer release");
+    const QByteArray currentRelease=QStringLiteral("{\"tag_name\":\"v%1\",\"draft\":false,\"prerelease\":false}").arg(StickProUpdate::version()).toUtf8();
+    check(StickProUpdate::evaluate(currentRelease)==UpdateResult::Current,"same release");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v0.0.0","draft":false,"prerelease":false})")==UpdateResult::Current,"older release");
     check(StickProUpdate::evaluate(R"({"tag_name":"v99.0.0","draft":false,"prerelease":true})")==UpdateResult::Invalid,"prerelease rejected");
     check(StickProUpdate::evaluate(R"({"tag_name":"v99.0.0-beta","draft":false,"prerelease":false})")==UpdateResult::Invalid,"malformed tag rejected");
     check(StickProUpdate::evaluate(QByteArray(262145,'x'))==UpdateResult::Invalid,"oversized update rejected");

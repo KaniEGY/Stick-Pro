@@ -97,6 +97,11 @@ jobs:
       - name: Stage the portable Windows runtime
         run: |
           & ./stick-pro/package-windows.ps1 -InstallDir C:\sp\_install -CompilerBin C:\sp\llvm-mingw-20251118-ucrt-x86_64\bin -OutputDir "$env:GITHUB_WORKSPACE\preview"
+      - name: Test update installer with valid and hostile local packages
+        shell: pwsh
+        run: |
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File stick-pro/tests/update/test-updater.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Update installer tests failed' }
       - name: Smoke test the actual packaged engine
         run: |
           & ./stick-pro/smoke-windows.ps1 -Stage "$env:GITHUB_WORKSPACE\preview\StickPro-Preview" -DiagnosticDir "$env:GITHUB_WORKSPACE\native-diagnostics\runtime"

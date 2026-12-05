@@ -52,23 +52,23 @@ try{
     foreach($entry in $zip.Entries){
       $name=$entry.FullName.Replace('\','/')
       if($name -eq 'StickPro-Preview/'){continue}
-      $path=Join-Path $stage $name.Substring('StickPro-Preview/'.Length).TrimEnd('/')
+      $path=Join-Path $stage ($name.Substring('StickPro-Preview/'.Length).TrimEnd('/'))
       if($name.EndsWith('/')){[IO.Directory]::CreateDirectory($path)|Out-Null;continue}
       [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))|Out-Null
-      $input=$entry.Open()
+      $entryStream=$entry.Open()
       try{
         $out=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
         try{
           $buffer=New-Object byte[] 65536
           $written=[long]0
-          while(($n=$input.Read($buffer,0,$buffer.Length)) -gt 0){
+          while(($n=$entryStream.Read($buffer,0,$buffer.Length)) -gt 0){
             $written+=$n
             if($written -gt $entry.Length){throw 'Expanded entry exceeds declared size'}
             $out.Write($buffer,0,$n)
           }
           if($written -ne $entry.Length){throw 'Truncated archive entry'}
         }finally{$out.Dispose()}
-      }finally{$input.Dispose()}
+      }finally{$entryStream.Dispose()}
     }
   }finally{$zip.Dispose()}
   foreach($file in @('bin\StickPro.exe','bin\krita.dll','bin\Qt5Core.dll','stick-pro-update.ps1','stick-pro-version.txt')){
