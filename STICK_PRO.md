@@ -60,6 +60,11 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - The updated workflow stages the native installation and runtime libraries, checks required files and relocatable Qt plugin lookup, and tests the staged bundle with the build environment removed. It checks a real BMP-to-PNG export and a responsive native GUI window, with a best-effort desktop screenshot.
 - Only after these checks pass does the workflow generate an unsigned development ZIP and SHA-256 and upload them as a temporary Actions artifact. This is not a public release or a fully verified installer; dependency licensing and packaging audit, profile isolation, sound restoration and manual drawing/tablet/animation tests remain necessary.
 
+## Phase 11: native Windows audio fallback (separate development branch)
+- The successful Qt5 Windows build omitted Qt Multimedia. Add a WinMM fallback when that optional module is absent, using original in-memory PCM sounds and per-event/master volume without an external audio library.
+- One asynchronous sound at a time, with the backing memory retained until playback stops. Drawing's existing 130 ms throttle is retained; no sound device means no playback.
+- Standalone Windows/Linux C++ checks cover volume scaling, signed samples, mute, malformed audio, and native Windows compile/link. Actual audible output and integration with the packaged engine remain to be tested.
+ 
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

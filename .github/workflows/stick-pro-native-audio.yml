@@ -1,0 +1,22 @@
+name: Stick Pro native audio smoke
+on:
+  push:
+    branches: ['qa/windows-audio-fallback','stick-pro/**']
+    paths:
+      - 'libs/ui/StickProNativeSound.*'
+      - 'stick-pro/tests/native-audio/**'
+      - '.github/workflows/stick-pro-native-audio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-audio:
+    strategy:
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S stick-pro/tests/native-audio -B build-native-audio
+      - run: cmake --build build-native-audio --config Release
+      - run: ctest --test-dir build-native-audio -C Release --output-on-failure
