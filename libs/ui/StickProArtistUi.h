@@ -27,6 +27,8 @@
 #include <cmath>
 #ifdef STICKPRO_HAS_MULTIMEDIA
 #include <QSoundEffect>
+#elif defined(STICKPRO_HAS_WINMM)
+#include "StickProNativeSound.h"
 #endif
 
 namespace StickProArtistUi {
@@ -78,15 +80,27 @@ public:
     bool available() const {
 #ifdef STICKPRO_HAS_MULTIMEDIA
         return true;
+#elif defined(STICKPRO_HAS_WINMM)
+        return nativeSound.available();
 #else
         return false;
 #endif
     }
     void play(Event event,bool preview=false,int previewVolume=45,int drawingVolume=100) {
-#ifdef STICKPRO_HAS_MULTIMEDIA
+#if defined(STICKPRO_HAS_MULTIMEDIA) || defined(STICKPRO_HAS_WINMM)
         const bool enabled=event==Event::Mode?profile.modeSound:event==Event::Document?profile.documentSound:
             event==Event::Save?profile.saveSound:event==Event::Eraser?profile.eraserSound:profile.drawingSound;
         if(!preview && (!profile.soundEnabled || !enabled))return;
+        if(int(event)<0 || int(event)>=int(Event::Count))return;
+        if(qBound(0,preview?previewVolume:profile.volume,100)==0 || drawingVolume<=0)return;
+#ifdef STICKPRO_HAS_WINMM
+        // One native asynchronous sound at a time, no extra DLL or disk I/O.
+        // Precompute the seven original WAV samples once on first use.
+        auto &wav=nativeWavs[int(event)];
+        if(wav.isEmpty())wav=toneWav(event);
+        nativeSound.play(wav.constData(),std::size_t(wav.size()),
+                         preview?previewVolume:profile.volume,drawingVolume);
+#else
         if(!soundsDir.isValid())return;
         const int n=int(event);
         if(n<0 || n>=int(Event::Count))return;
@@ -106,6 +120,7 @@ public:
         sound->setVolume(qBound(0,preview?previewVolume:profile.volume,100)/100.0 *
                          qBound(0,drawingVolume,100)/100.0);
         sound->play();
+#endif
 #else
         Q_UNUSED(event);Q_UNUSED(preview);Q_UNUSED(previewVolume);Q_UNUSED(drawingVolume);
 #endif
@@ -259,6 +274,9 @@ private:
 #ifdef STICKPRO_HAS_MULTIMEDIA
     QTemporaryDir soundsDir;
     QSoundEffect *effects[int(Event::Count)]={};
+#elif defined(STICKPRO_HAS_WINMM)
+    StickProNativeSound::Player nativeSound;
+    QByteArray nativeWavs[int(Event::Count)];
 #endif
 };
 inline Controller *controller()
