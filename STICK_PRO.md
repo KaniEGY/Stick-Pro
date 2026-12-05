@@ -76,6 +76,13 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Add original Stick Pro vector logo, Windows icon sizes and splash art; select these instead of upstream product branding in the Windows build. Retain original source artwork files, MIME-format identifiers, engine API names, author credits and license notices for compatibility and attribution.
 - About window uses Stick Pro project links and title, retains original developers and legal notices. Mac application bundle icon, upstream-specific help strings, installer and other platform metadata remain to be audited. This branding is pending native rebuild.
  
+## Phase 14: user-initiated in-app updates (Windows)
+- Updates is manual only: check GitHub Releases on click, ask before downloading and before installing. No scheduled check, forced restart, or silent update.
+- Require a stable vX.Y.Z release and exactly named StickPro-vX.Y.Z-Windows-x64.zip asset with GitHub SHA-256 digest. Restrict HTTPS redirects to GitHub download hosts, stream to a temporary file, verify length and digest, support cancellation.
+- Bundle the trusted local PowerShell extraction helper. It verifies SHA-256 again, checks all archive paths and bounded sizes, refuses overwrites, installs to a new sibling/version directory and retains the old executable. After saving work and closing the old version, the user opens the new executable. No in-place replacement or automatic launch is performed.
+- Single version header controls update comparison, splash, launcher and package name. For a future stable release, increment STICKPRO_VERSION, build and verify the artifact, publish the exact ZIP asset under matching vX.Y.Z tag on this repository (not just an Actions artifact). No public release has been published. GitHub-provided digest is transport integrity, not independent code signing.
+- Tests cover release selection, digest/size validation, redirect restrictions, and the separate installer test. Full live release download and real-device update still require verification.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

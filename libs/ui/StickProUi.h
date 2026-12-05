@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include "StickProVersion.h"
 #include <QAction>
 #include <QDockWidget>
 #include <QList>
@@ -261,7 +262,7 @@ inline QFrame *welcomePanel(QWidget *parent, QPushButton **draw, QPushButton **a
     credit->setWordWrap(true);
     credit->setStyleSheet(QStringLiteral("color:#b9c0ce;font-size:11px;"));
     layout->addWidget(credit);
-    auto *version=new QLabel(QStringLiteral("v0.1.0  •  DEVELOPMENT PREVIEW"),panel);
+    auto *version=new QLabel(QStringLiteral("v" STICKPRO_VERSION "  •  DEVELOPMENT PREVIEW"),panel);
     version->setAlignment(Qt::AlignCenter);
     version->setStyleSheet(QStringLiteral("color:#8795ad;font-size:11px;"));
     layout->addWidget(version);

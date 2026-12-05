@@ -102,7 +102,40 @@ jobs:
           & ./stick-pro/smoke-windows.ps1 -Stage "$env:GITHUB_WORKSPACE\preview\StickPro-Preview" -DiagnosticDir "$env:GITHUB_WORKSPACE\native-diagnostics\runtime"
       - name: Archive the tested development preview
         run: |
-          $name='StickPro-v0.1.0-Windows-x64-Preview.zip'
+          $version=(Get-Content 'preview/StickPro-Preview/stick-pro-version.txt' -Raw).Trim()
+          if($version -notmatch '^\d+\.\d+\.\d+
+          & 7z a -tzip -mx=3 "$env:GITHUB_WORKSPACE\$name" "$env:GITHUB_WORKSPACE\preview\StickPro-Preview"
+          if ($LASTEXITCODE -ne 0) { throw 'Preview compression failed' }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content "$name.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickPro-Windows-x64-Preview
+          path: |
+            StickPro-v*-Windows-x64.zip
+            StickPro-v*-Windows-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Collect diagnostics on the workspace drive
+        if: always()
+        run: |
+          $dest=Join-Path $env:GITHUB_WORKSPACE 'native-diagnostics'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          foreach ($file in @('dependency-revisions.log','dependency-setup.log')) {
+            if (Test-Path $file) { Copy-Item $file $dest -Force }
+          }
+          foreach ($file in @('C:\sp\b\CMakeFiles\CMakeConfigureLog.yaml','C:\sp\b\CMakeCache.txt','C:\sp\b\CMakeFiles\CMakeError.log','C:\sp\b\CMakeFiles\CMakeOutput.log')) {
+            if (Test-Path $file) { Copy-Item $file $dest -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-build-diagnostics
+          path: native-diagnostics/
+          if-no-files-found: warn
+){throw 'Invalid package version'}
+          $name="StickPro-v$version-Windows-x64.zip"
           & 7z a -tzip -mx=3 "$env:GITHUB_WORKSPACE\$name" "$env:GITHUB_WORKSPACE\preview\StickPro-Preview"
           if ($LASTEXITCODE -ne 0) { throw 'Preview compression failed' }
           $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()

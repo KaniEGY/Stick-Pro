@@ -5,6 +5,7 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "kis_splash_screen.h"
+#include "StickProVersion.h"
 
 #include <QApplication>
 #include <QScreen>
@@ -65,7 +66,7 @@ QString KisSplashScreen::Source::artistCredit() const
 
 KisSplashScreen::KisSplashScreen(int height, QWidget *parent, Qt::WindowFlags f)
     : QWidget(parent, f)
-      , m_versionHtml(QStringLiteral("Stick Pro v0.1.0 Preview"))
+      , m_versionHtml(QStringLiteral("Stick Pro v" STICKPRO_VERSION " Preview"))
 {
     setWindowTitle(QStringLiteral("Stick Pro"));
 #ifndef Q_OS_MACOS

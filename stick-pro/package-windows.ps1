@@ -45,4 +45,8 @@ $sha=(& git -C $src rev-parse HEAD).Trim()
 if($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$'){throw 'Cannot identify source revision'}
 @("Stick Pro experimental Windows development build","Source: https://github.com/KaniEGY/Stick-Pro/tree/$sha","Based on KDE Krita. Not an official Krita release.","Use a disposable Windows profile. Not approved for public redistribution.","Audio effects may be disabled when Qt Multimedia is unavailable.") | Set-Content (Join-Path $stage 'PREVIEW-READ-ME.txt') -Encoding utf8
 if(Test-Path (Join-Path $src 'dependency-revisions.log')){Copy-Item (Join-Path $src 'dependency-revisions.log') $stage}
+$header=Get-Content (Join-Path $src 'libs\ui\StickProVersion.h') -Raw
+if($header -notmatch '#define STICKPRO_VERSION "([0-9]+\.[0-9]+\.[0-9]+)"'){throw 'Missing Stick Pro version'}
+$Matches[1] | Set-Content (Join-Path $stage 'stick-pro-version.txt') -Encoding ascii
+Copy-Item (Join-Path $PSScriptRoot 'stick-pro-update.ps1') $stage
 Write-Host "Staged runtime: $stage"
