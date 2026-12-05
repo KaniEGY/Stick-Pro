@@ -47,6 +47,7 @@
 #include <QTemporaryDir>
 #include <QScrollArea>
 #include <QActionGroup>
+#include "StickProUi.h"
 
 #include <kactioncollection.h>
 #include <kactionmenu.h>
@@ -692,6 +693,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         menuBar()->setVisible(true);
     }
 
+    StickProUi::installModeToolbar(this);
     this->winId(); // Ensures the native window has been created.
 
 #ifdef Q_OS_ANDROID

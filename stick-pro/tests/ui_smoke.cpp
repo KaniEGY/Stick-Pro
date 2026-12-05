@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "StickProUi.h"
+#include <QApplication>
+#include <QWidget>
+#include <cstdlib>
+#include <iostream>
+static void check(bool ok, const char *message)
+{
+    if (!ok) { std::cerr << message << '\n'; std::exit(1); }
+}
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QMainWindow window;
+    window.setCentralWidget(new QWidget(&window));
+    auto makeDock = [&](const char *id) {
+        auto *dock = new QDockWidget(QString::fromLatin1(id), &window);
+        dock->setObjectName(QString::fromLatin1(id));
+        dock->setWidget(new QWidget(dock));
+        window.addDockWidget(Qt::RightDockWidgetArea, dock);
+        return dock;
+    };
+    auto *toolbox = makeDock("ToolBox");
+    auto *presets = makeDock("PresetDocker");
+    auto *layers = makeDock("KisLayerBox");
+    auto *timeline = makeDock("TimelineDocker");
+    auto *onions = makeDock("OnionSkinsDocker");
+    auto *curves = makeDock("AnimationCurvesDocker");
+    StickProUi::installModeToolbar(&window);
+    StickProUi::installModeToolbar(&window);
+    check(window.findChildren<QToolBar *>(QStringLiteral("stickProModeToolbar")).size() == 1, "toolbar must not duplicate");
+    auto *bar = window.findChild<QToolBar *>(QStringLiteral("stickProModeToolbar"));
+    auto *draw = bar->findChild<QPushButton *>(QStringLiteral("stickProDraw"));
+    auto *animate = bar->findChild<QPushButton *>(QStringLiteral("stickProAnimate"));
+    check(draw && animate, "mode controls missing");
+    window.show();
+    app.processEvents();
+    animate->click();
+    check(window.dockWidgetArea(toolbox) == Qt::LeftDockWidgetArea, "toolbox must be left");
+    check(window.dockWidgetArea(presets) == Qt::RightDockWidgetArea, "presets must be right");
+    check(window.dockWidgetArea(layers) == Qt::RightDockWidgetArea, "layers must be right");
+    check(window.dockWidgetArea(timeline) == Qt::BottomDockWidgetArea && !timeline->isHidden(), "timeline must be bottom and visible");
+    check(animate->isChecked() && !draw->isChecked(), "animation selection state");
+    draw->click();
+    check(timeline->isHidden() && onions->isHidden() && curves->isHidden(), "drawing hides animation docks");
+    check(draw->isChecked() && !animate->isChecked(), "drawing selection state");
+    animate->click();
+    check(!timeline->isHidden(), "animation must restore timeline");
+    QMainWindow partial;
+    StickProUi::applyMode(&partial, true); // optional plugins absent
+    QLocale::setDefault(QLocale(QLocale::Arabic));
+    QPushButton *homeDraw = nullptr, *homeAnimate = nullptr;
+    auto *home = StickProUi::welcomePanel(&window, &homeDraw, &homeAnimate);
+    check(home && homeDraw && homeAnimate, "welcome controls missing");
+    check(homeDraw->text() == QString::fromUtf8("رسم"), "Arabic drawing label");
+    check(homeAnimate->text() == QString::fromUtf8("أنيميشن"), "Arabic animation label");
+    check(!homeDraw->icon().isNull() && !homeAnimate->icon().isNull(), "mode icons missing");
+    std::cout << "Stick Pro Qt UI smoke tests passed\n";
+    return 0;
+}

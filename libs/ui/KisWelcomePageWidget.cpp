@@ -45,6 +45,7 @@
 #include <KisPart.h>
 #include <KisKineticScroller.h>
 #include "KisMainWindow.h"
+#include "StickProUi.h"
 
 #include <utils/KisUpdaterBase.h>
 
@@ -117,6 +118,27 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
     : QWidget(parent)
 {
     setupUi(this);
+
+    QPushButton *stickDraw = nullptr;
+    QPushButton *stickAnimate = nullptr;
+    auto *stickPanel = StickProUi::welcomePanel(this, &stickDraw, &stickAnimate);
+    if (auto *rootLayout = qobject_cast<QVBoxLayout *>(layout())) {
+        rootLayout->insertWidget(0, stickPanel);
+    } else if (layout()) {
+        layout()->addWidget(stickPanel);
+    } else {
+        stickPanel->hide();
+    }
+    connect(stickDraw, &QPushButton::clicked, this, [this] {
+        if (!m_mainWindow) return;
+        StickProUi::applyMode(m_mainWindow, false);
+        slotNewFileClicked();
+    });
+    connect(stickAnimate, &QPushButton::clicked, this, [this] {
+        if (!m_mainWindow) return;
+        StickProUi::applyMode(m_mainWindow, true);
+        slotNewFileClicked();
+    });
 
     // URLs that go to web browser...
     devBuildIcon->setIcon(KisIconUtils::loadIcon("warning"));
@@ -231,11 +253,9 @@ KisWelcomePageWidget::KisWelcomePageWidget(QWidget *parent)
 #endif // ifndef Q_OS_ANDROID
 #endif // ENABLE_UPDATERS
 
-    if (newsCheckEnabled && !newsFirstStartup) {
-        slotCheckNews();
-    } else {
-        newsWidget->hide();
-    }
+    // Do not check upstream news automatically from this development fork.
+    Q_UNUSED(newsFirstStartup);
+    newsWidget->hide();
 
     // Drop area..
     setAcceptDrops(true);
