@@ -730,7 +730,7 @@ if (!qEnvironmentVariableIsEmpty("KRITA_OPENGL_DEBUG")) {
                             KAboutLicense::GPL,
                             i18nc("@info:credit", "© 1999–2026 The Krita Developers"));
     aboutData.setHomepage(QStringLiteral("https://github.com/KaniEGY/Stick-Pro"));
-    aboutData.setOrganizationDomain("krita.org");
+    aboutData.setOrganizationDomain("github.com");
 
     // this call sets corresponding fields of QApplication as well
     KAboutData::setApplicationData(aboutData);

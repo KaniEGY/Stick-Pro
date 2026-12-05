@@ -1,0 +1,5 @@
+<!DOCTYPE RCC>
+<RCC version="1.0"><qresource>
+<file alias="stick-pro-branding.svg">stick-pro.svg</file>
+<file alias="krita-branding.svg">stick-pro.svg</file>
+</qresource></RCC>

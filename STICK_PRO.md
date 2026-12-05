@@ -71,6 +71,11 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Preserve the Stick Pro toolbar on the home screen so Artist and Updates remain accessible; disable workspace mode buttons until a document exists. Launcher mode selection is deferred until a view is added, and a cancelled New Document dialog clears the pending selection.
 - Add smoke checks for deferred mode, cancellation, and toolbar visibility. The new full-engine integration and screen layout require the next Windows build to verify.
 
+## Phase 13: independent product branding
+- Replace the repository README's upstream logo, artwork, mirror statement and CI links with Stick Pro identity, development preview download and appropriate attribution.
+- Add original Stick Pro vector logo, Windows icon sizes and splash art; select these instead of upstream product branding in the Windows build. Retain original source artwork files, MIME-format identifiers, engine API names, author credits and license notices for compatibility and attribution.
+- About window uses Stick Pro project links and title, retains original developers and legal notices. Mac application bundle icon, upstream-specific help strings, installer and other platform metadata remain to be audited. This branding is pending native rebuild.
+ 
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

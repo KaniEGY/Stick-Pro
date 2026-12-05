@@ -65,11 +65,11 @@ QString KisSplashScreen::Source::artistCredit() const
 
 KisSplashScreen::KisSplashScreen(int height, QWidget *parent, Qt::WindowFlags f)
     : QWidget(parent, f)
-      , m_versionHtml(qApp->applicationVersion().toHtmlEscaped())
+      , m_versionHtml(QStringLiteral("Stick Pro v0.1.0 Preview"))
 {
-    setWindowTitle(i18n("Krita"));
+    setWindowTitle(QStringLiteral("Stick Pro"));
 #ifndef Q_OS_MACOS
-    setWindowIcon(KisIconUtils::loadIcon("krita-branding"));
+    setWindowIcon(QIcon(QStringLiteral(":/stick-pro-branding.svg")));
 #endif
 
     setLayout(new QVBoxLayout());
@@ -84,7 +84,7 @@ KisSplashScreen::KisSplashScreen(int height, QWidget *parent, Qt::WindowFlags f)
     m_loadingTextLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
     addDropShadow(m_loadingTextLabel);
 
-    m_brandingSvg = new QSvgWidget(QStringLiteral(":/krita-branding.svgz"), m_lblSplash);
+    m_brandingSvg = new QSvgWidget(QStringLiteral(":/stick-pro-branding.svg"), m_lblSplash);
     m_bannerSvg = new QSvgWidget(QStringLiteral(":/splash/banner.svg"), m_lblSplash);
     addDropShadow(m_bannerSvg);
 
@@ -187,42 +187,12 @@ bool KisSplashScreen::canChooseSplashScreen()
 
 QVector<KisSplashScreen::Source> KisSplashScreen::getSources()
 {
-    bool canChoose = canChooseSplashScreen();
-    return {
-        // First entry is used as the default.
-        {
-            QString(),
-            i18nc("Splash screen option showing Kiki", "Mascot"),
-            defaultSplashResourcePath(),
-            i18nc("Splash artist name", "Tyson Tan"),
-            true,
-            true,
-        },
-        {
-            QStringLiteral("corpo1"),
-            i18nc("Splash screen option without Kiki", "Plain"),
-            QStringLiteral(":/splash/corpo1.jpg"),
-            // This splash screen was also created by Tyson, but they preferred
-            // to not be credited prominently for something so simple.
-            QString(),
-            canChoose,
-            false,
-        },
-    };
+    return {{QString(), QStringLiteral("Stick Pro"), defaultSplashResourcePath(), QString(), true, true}};
 }
 
 QString KisSplashScreen::defaultSplashResourcePath()
 {
-    // Loading the ginormous 4K PNG splash image increases the startup time on
-    // Android by several seconds and at the same time looks really bad when
-    // scaled down to a dinky size. Instead of overengineering this into an
-    // Enterprise Splash Screen Solution where we choose the image based on
-    // screen size or something, we'll just use a HD JPEG instead. It's fine.
-#ifdef Q_OS_ANDROID
-    return QStringLiteral(":/splash/hd.jpg");
-#else
-    return QStringLiteral(":/splash/0.png");
-#endif
+    return QStringLiteral(":/splash/stick-pro-splash.svg");
 }
 
 void KisSplashScreen::repaint()

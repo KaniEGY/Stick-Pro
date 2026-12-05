@@ -37,7 +37,7 @@ public:
 KisAboutApplication::KisAboutApplication(QWidget *parent)
     : KoDialog(parent)
 {
-    setWindowTitle(i18n("About Krita"));
+    setWindowTitle(QStringLiteral("About Stick Pro"));
     setButtons(KoDialog::Close);
 
     WdgAboutApplication *wdgTab = new WdgAboutApplication(this);
@@ -45,32 +45,11 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
     KisSplashScreen *splash = new KisSplashScreen(320, this, Qt::Widget);
 
     QStringList lblLinksText;
-    lblLinksText    << "<html>"
-                    << "<head/>"
-                    << "<body><table style=\"width:100%\" cellpadding=\"30\"><tr><td>"
-                    << i18n("<p><b>Using Krita</b></p>");
-
-#ifdef Q_OS_MACOS
-    // macOS store version should not contain external links containing donation buttons or forms
-    if (!KisMacosEntitlements().sandbox()) {
-#endif
-
-        lblLinksText    << i18n("<p><a href=\"https://krita.org/support-us/\"><span style=\" text-decoration: underline;\">Support Krita's Development!</span></a></p>")
-                        << i18n("<p><a href=\"https://krita.org/\"><span style=\" text-decoration: underline;\">Krita Website</span></a></p>");
-#ifdef Q_OS_MACOS
-    }
-#endif
-    lblLinksText    << i18n("<p><a href=\"https://docs.krita.org/en/user_manual/getting_started.html\"><span style=\" text-decoration: underline;\">Getting Started</span></a></p>")
-                    << i18n("<p><a href=\"https://docs.krita.org/\"><span style=\" text-decoration: underline;\">Manual</span></a></p>")
-                    << "</td><td>"
-                    << i18n("<p><b>Coding Krita</b></p>")
-                    << i18n("<p><a href=\"https://krita-artists.org\"><span style=\" text-decoration: underline;\">User Community</span></a></p>")
-                    << i18n("<p><a href=\"https://invent.kde.org/graphics/krita\"><span style=\" text-decoration: underline;;\">Source Code</span></a></p>")
-                    << i18n("<p><a href=\"https://api.kde.org/krita/html/classKrita.html\"><span style=\" text-decoration: underline;\">Scripting API</span></a></p>")
-                    << i18n("<p><a href=\"https://scripting.krita.org/lessons/introduction\"><span style=\" text-decoration: underline;;\">Scripting School</span></a></p>")
-                    << "</td></tr></table></body>"
-                    << "</html>";
-
+    lblLinksText << QStringLiteral("<html><body><h2>Stick Pro</h2><p>Independent drawing and animation preview.</p>"
+        "<p><a href='https://github.com/KaniEGY/Stick-Pro'>Project source</a> · "
+        "<a href='https://github.com/KaniEGY/Stick-Pro/releases'>Releases</a> · "
+        "<a href='https://docs.krita.org/'>Engine manual</a></p>"
+        "<p>Based on KDE Krita. Original authors, translators and license notices are preserved in the other tabs.</p></body></html>");
 
     QLabel* lblLinks = new QLabel();
     lblLinks->setTextFormat(Qt::RichText);
@@ -83,7 +62,7 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
     QString authors = i18n("<html>"
                           "<head/>"
                           "<body>"
-                          "<h1 align=\"center\">Created By</h1></p>"
+                          "<h1 align=\"center\">Original engine developers</h1></p>"
                           "<p>");
 
     QFile fileDevelopers(":/developers.txt");
@@ -170,19 +149,19 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
                            "<head/>"
                            "<body>"
                            "<h1 align=\"center\"><b>Your Rights</b></h1>"
-                           "<p>Krita is released under the GNU General Public License (version 3 or any later version).</p>"
+                           "<p>Stick Pro is based on Krita and distributed under the GNU General Public License (version 3 or any later version).</p>"
                            "<p>This license grants people a number of freedoms:</p>"
                            "<ul>"
-                           "<li>You are free to use Krita, for any purpose</li>"
-                           "<li>You are free to distribute Krita</li>"
-                           "<li>You can study how Krita works and change it</li>"
-                           "<li>You can distribute changed versions of Krita</li>"
+                           "<li>You are free to use Stick Pro, for any purpose</li>"
+                           "<li>You are free to distribute Stick Pro</li>"
+                           "<li>You can study how Stick Pro works and change it</li>"
+                           "<li>You can distribute changed versions of Stick Pro</li>"
                            "</ul>"
                            "<p>The Krita Foundation and its projects on krita.org are <b>committed</b> to preserving Krita as free software.</p>"
                            "<h1 align=\"center\">Your artwork</h1>"
-                           "<p>What you create with Krita is your sole property. All your artwork is free for you to use as you like.</p>"
-                           "<p>That means that Krita can be used commercially, for any purpose. There are no restrictions whatsoever.</p>"
-                           "<p>Krita’s GNU GPL license guarantees you this freedom. Nobody is ever permitted to take it away, in contrast "
+                           "<p>What you create with Stick Pro is your sole property. All your artwork is free for you to use as you like.</p>"
+                           "<p>That means that Stick Pro can be used commercially, for any purpose. There are no restrictions whatsoever.</p>"
+                           "<p>The GNU GPL license guarantees you this freedom. Nobody is ever permitted to take it away, in contrast "
                            "to trial or educational versions of commercial software that will forbid your work in commercial situations.</p>"
                            "<br/><hr/><pre>");
 
@@ -204,7 +183,7 @@ KisAboutApplication::KisAboutApplication(QWidget *parent)
         QString thirdPartyHtml = i18n("<html>"
                                       "<head/>"
                                       "<body>"
-                                      "<h1 align=\"center\"><b>Third-party Libraries used by Krita</b></h1>"
+                                      "<h1 align=\"center\"><b>Third-party Libraries used by Stick Pro</b></h1>"
                                       "<p>Krita is built on the following free software libraries:</p><p><ul>");
 
         Q_FOREACH (const QString &lib, thirdPartyText.readAll().split('\n', Qt::SkipEmptyParts)) {

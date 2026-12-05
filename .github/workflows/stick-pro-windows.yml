@@ -10,6 +10,13 @@ on:
       - 'libs/ui/KisWelcomePageWidget.cpp'
       - 'libs/ui/KisMainWindow.cpp'
       - 'CMakeLists.txt'
+      - 'krita/CMakeLists.txt'
+      - 'krita/main.cc'
+      - 'krita/data/splash/*.qrc'
+      - 'libs/ui/kis_splash_screen.cpp'
+      - 'libs/ui/KisApplication.cpp'
+      - 'libs/ui/dialogs/kis_about_application.cpp'
+      - 'stick-pro/branding/**'
   workflow_dispatch:
 permissions:
   contents: read

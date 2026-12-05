@@ -1,125 +1,36 @@
-![Picture](https://krita.org/images/krita-logo-light.svg)
+<p align="center"><img src="stick-pro/branding/stick-pro.svg" width="112" alt="Stick Pro logo"></p>
 
-| CI Name     | Master | Stable | Release |
-| ------------------- | ---------------- | ------ | ------- |
-| Pipeline | [![pipeline status](https://invent.kde.org/graphics/krita/badges/master/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/master) | [![pipeline status](https://invent.kde.org/graphics/krita/badges/krita/5.2/pipeline.svg)](https://invent.kde.org/graphics/krita/-/commits/krita/5.2) | [![Latest Release](https://invent.kde.org/graphics/krita/-/badges/release.svg)](https://invent.kde.org/graphics/krita/-/releases) |
+<h1 align="center">Stick Pro</h1>
+<p align="center"><strong>Draw. Animate. Create.</strong></p>
+<p align="center">
+  <a href="https://github.com/KaniEGY/Stick-Pro/actions/workflows/stick-pro-windows.yml"><img alt="Windows build" src="https://github.com/KaniEGY/Stick-Pro/actions/workflows/stick-pro-windows.yml/badge.svg?branch=stick-pro%2Fnative-ui-foundation"></a>
+  <a href="https://github.com/KaniEGY/Stick-Pro/actions/workflows/stick-pro-ui.yml"><img alt="UI tests" src="https://github.com/KaniEGY/Stick-Pro/actions/workflows/stick-pro-ui.yml/badge.svg?branch=stick-pro%2Fnative-ui-foundation"></a>
+</p>
 
-Note: Nightly builds are not covered by this table atm
+## About
 
-Krita is a free and open source digital painting application. It is for artists who want to create professional work from start to end. Krita is used by comic book artists, illustrators, concept artists, matte and texture painters and in the digital VFX industry.
+Stick Pro is an independent open-source digital drawing and 2D animation application with a dedicated cartoon-inspired interface. It builds on the mature Krita engine, with its own project identity and creative workflow.
 
-If you are reading this on GitHub, be aware that this is just a mirror. Our real code repository is provided by KDE: https://invent.kde.org/graphics/krita.git
+## Development preview
 
-![Picture](https://krita.org/images/hero-image-50.webp)
+The Windows x64 portable preview is available from the [successful GitHub Actions build](https://github.com/KaniEGY/Stick-Pro/actions/runs/47539303536/artifacts/15942891942) (GitHub sign-in required). Extract both archive layers, then run `bin/StickPro.exe`. The artifact is temporary, unsigned and intended for testing, not a final release.
 
-### Repository Status
+Current development: [source changes](https://github.com/KaniEGY/Stick-Pro/pull/1) · [builds and tests](https://github.com/KaniEGY/Stick-Pro/actions) · [releases](https://github.com/KaniEGY/Stick-Pro/releases).
 
-For branch: `master`
+## Features in development
 
-| Freeze type    | Status                                                               |
-|----------------|----------------------------------------------------------------------|
-| Feature Freeze | features are allowed                                                 |
-| String Freeze  | strings are allowed                                                  |
+- Dedicated drawing and animation workspaces.
+- Cartoon-style tool icons, timeline and layers.
+- Artist profiles, XP, ranks and configurable drawing sounds.
+- Native painting, layers, keyframes, undo and file import/export.
+- Independent version checking and Windows packaging.
 
+Manual drawing, tablet, animation and audio-device verification are still required. Preview features may change.
 
-### User Manual
-https://docs.krita.org/en/user_manual.html
+## Source and license
 
-### Development Notes and Build Instructions
+Stick Pro is a modified distribution of [Krita](https://invent.kde.org/graphics/krita), developed by the KDE community. It is not an official KDE or Krita release. All applicable upstream copyright notices, author credits and licenses remain in the repository.
 
-Please follow [the online documentation](https://docs.krita.org/en/untranslatable_pages/building_krita.html).
+The combined application is distributed under the GNU General Public License, version 3 or later, with individual files subject to their applicable compatible licenses. See [COPYING](COPYING), [LICENSES](LICENSES) and [AUTHORS](AUTHORS). Upstream build and user documentation: [Krita documentation](https://docs.krita.org/).
 
-Other developer guides, notes and wiki:
-
-https://docs.krita.org/en/untranslatable_pages.html
-
-Apidox:
-
-https://api.kde.org/legacy/krita/html/index.html
-
-### Bugs and Wishes
-
-https://bugs.kde.org/buglist.cgi?bug_status=UNCONFIRMED&bug_status=CONFIRMED&bug_status=ASSIGNED&bug_status=REOPENED&list_id=1315444&product=krita&query_format=advanced
-
-### Discussion Forum
-
-* https://krita-artists.org/
-
-### IRC channel
-
-Most of the developers hang out here. If you are interested in helping with the project this is a great place to start.
-
-libera.chat, #krita
-
-### Project Website
-
-https://www.krita.org
-
-### Nightly builds
-
-#### Unstable
-
-* https://cdn.kde.org/ci-builds/graphics/krita/master/
-
-#### Stable
-
-* https://cdn.kde.org/ci-builds/graphics/krita/krita-5.2/
-
-#### Developers builds
-
-##### Linux build with debug symbols in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `linux-debug-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the AppImage
-
-##### Linux build with ASAN in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `linux-asan-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the AppImage
-5) Set up environment variable for ASAN:
-    ```bash
-        export ASAN_OPTIONS=new_delete_type_mismatch=0:detect_leaks=0
-    ```
-6) Run the AppImage in the modified environment
-
-##### Windows build with ASAN in Qt and Krita
-
-1) Go to Jobs section of Krita's CI: https://invent.kde.org/graphics/krita/-/jobs
-2) Search for the latest `windows-asan-weekly` job
-3) Enter the job and click on Artifacts->Browse
-4) Download the .zip file
-5) Open terminal
-6) Set up environment variable for ASAN:
-    ```
-        set ASAN_OPTIONS=new_delete_type_mismatch=0:detect_leaks=0
-    ```
-7) Change working directory to `c:\path\where\you\downloaded\krita-5.3.0-prealpha-git12345\bin`.
-   That is important, otherwise ASAN will not be able to locate llvm-symbolizer.exe and the
-   backtraces generated by ASAN will not contain proper symbols.
-    ```
-        cd c:\path\where\you\downloaded\krita-5.3.0-prealpha-git12345\bin
-    ```
-8) Run krita
-    ```
-        krita.com
-    ```
-
-### License
-
-Krita as a whole is licensed under the GNU Public License, Version 3. Individual files may have a different, but compatible license.
-
-### AI Moratorium
-
-Since the Krita developer community cannot currently find consensus on whether the use of AI tools to assist development is acceptable or not, we have decided to put a moratorium on the use of these tools until October 2026. 
-
-The reason for pushing this off to October are:
-
-1) if we'd allow the use of AI in development right now, the backlash from our users and supporters will be furious.
-2) KDE as a whole does not have a policy in place, and if our policy would conflict with KDE's we'd potentially have to revert contributions made with AI
-3) The development of AI itself might change for the better or the worse in the next period. Microsoft is already backtracking from their CoPilot brand. Acceptance of AI can change for better or worse. The environmental impact of AI could lessen.
-
-Until we make a decision, the use of AI when working on Krita is not allowed.
+For the fork's build and development notes, see [the development branch](https://github.com/KaniEGY/Stick-Pro/blob/stick-pro/native-ui-foundation/STICK_PRO.md). Report Stick Pro issues in this repository rather than the upstream project.

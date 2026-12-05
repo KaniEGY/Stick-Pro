@@ -2,7 +2,7 @@ add_subdirectory( dtd )
 add_subdirectory( data )
 add_subdirectory( integration )
 # Install the application icons following the freedesktop icon theme spec
-add_subdirectory( "pics/branding/${BRANDING}" )
+add_subdirectory("${CMAKE_SOURCE_DIR}/stick-pro/branding" "${CMAKE_CURRENT_BINARY_DIR}/stick-pro-branding")
 
 if (ANDROID)
     if (QT_MAJOR_VERSION STREQUAL "5")
@@ -15,7 +15,7 @@ set(krita_SRCS main.cc)
 
 # Set the application icon on the application
 if (NOT APPLE)
-	file(GLOB ICON_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/pics/branding/${BRANDING}/*-apps-krita.png")
+	file(GLOB ICON_SRCS "${CMAKE_SOURCE_DIR}/stick-pro/branding/*-apps-stickpro.png")
 else()
     # XCode below 26 cannot work with .icon format
     if(${XCODE_VERSION} VERSION_GREATER_EQUAL "26.0")
@@ -181,7 +181,7 @@ set(krita_QRCS
     ${CMAKE_SOURCE_DIR}/krita/data/cursors/cursors.qrc
     ${CMAKE_SOURCE_DIR}/krita/data/gamutmasks/gamutmasks.qrc
     ${CMAKE_SOURCE_DIR}/plugins/paintops/defaultpresets/defaultpresets.qrc
-    ${CMAKE_SOURCE_DIR}/krita/pics/branding/${BRANDING}/branding.qrc
+    ${CMAKE_SOURCE_DIR}/stick-pro/branding/branding.qrc
     ${CMAKE_SOURCE_DIR}/krita/data/splash/${krita_splash_qrc}
     ${CMAKE_SOURCE_DIR}/krita/pics/sponsors/sponsors.qrc
     CACHE INTERNAL "krita_QRCS"
