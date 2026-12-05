@@ -163,7 +163,8 @@ void KoToolBox::addButton(KoToolAction *toolAction)
 
     QString sectionToBeAddedTo;
     const QString section = toolAction->section();
-    if (section.contains(qApp->applicationName())) {
+    // Existing Krita factories still use the upstream application section ID.
+    if (section.contains(qApp->applicationName()) || section.contains(QStringLiteral("krita"), Qt::CaseInsensitive)) {
         sectionToBeAddedTo = "main";
     } else if (section.contains("main")) {
         sectionToBeAddedTo = "main";

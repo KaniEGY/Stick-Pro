@@ -87,6 +87,33 @@ inline QPushButton *modeButton(QWidget *parent, bool animation)
     button->setCursor(Qt::PointingHandCursor);
     return button;
 }
+inline QString dockStyle(const QString &id)
+{
+    // Scope to known docks. Do not apply a global application stylesheet:
+    // that would also change native color widgets and the actual painting canvas.
+    QString css=QStringLiteral("QDockWidget::title {background:#30343f;color:#f5f5f5;padding:6px;border-radius:5px;}");
+    if (id==QStringLiteral("PresetDocker") || id==QStringLiteral("KisLayerBox") || id==QStringLiteral("TimelineDocker")) {
+        css+=QStringLiteral(
+            "QScrollBar:vertical {background:#252934;width:12px;margin:0;}"
+            "QScrollBar:horizontal {background:#252934;height:12px;margin:0;}"
+            "QScrollBar::handle {background:#687589;border-radius:5px;min-width:18px;min-height:18px;}"
+            "QScrollBar::add-line,QScrollBar::sub-line {width:0;height:0;}"
+            "QScrollBar::add-page,QScrollBar::sub-page {background:transparent;}"
+            "QHeaderView::section {background:#343b4a;color:#f3f5f8;border:1px solid #495367;padding:4px;}");
+    }
+    if (id==QStringLiteral("KisLayerBox") || id==QStringLiteral("PresetDocker")) {
+        css+=QStringLiteral("QAbstractItemView {selection-background-color:#285b79;selection-color:#ffffff;}");
+    }
+    return css;
+}
+inline void styleWorkspaceDocks(QMainWindow *window)
+{
+    if (!window) return;
+    for (const char *id : {"ToolBox","PresetDocker","KisLayerBox","TimelineDocker","sharedtooldocker"}) {
+        if (auto *dock=window->findChild<QDockWidget *>(QString::fromLatin1(id)))
+            dock->setStyleSheet(dockStyle(QString::fromLatin1(id)));
+    }
+}
 inline QDockWidget *placeDock(QMainWindow *window, const char *id, Qt::DockWidgetArea area)
 {
     auto *dock = window->findChild<QDockWidget *>(QString::fromLatin1(id));
@@ -95,13 +122,14 @@ inline QDockWidget *placeDock(QMainWindow *window, const char *id, Qt::DockWidge
     if (window->dockWidgetArea(dock) != area) window->addDockWidget(area, dock);
     dock->show();
     // Style the dock title only; leave Krita's canvas and painting widgets untouched.
-    dock->setStyleSheet(QStringLiteral("QDockWidget::title { background:#30343f; color:#f5f5f5; padding:6px; border-radius:5px; }"));
+    dock->setStyleSheet(dockStyle(QString::fromLatin1(id)));
     return dock;
 }
 inline void applyMode(QMainWindow *window, bool animation)
 {
     if (!window) return;
     window->setProperty("stickProAnimationMode", animation);
+    styleWorkspaceDocks(window);
     placeDock(window, "ToolBox", Qt::LeftDockWidgetArea);
     auto *presets = placeDock(window, "PresetDocker", Qt::RightDockWidgetArea);
     auto *layers = placeDock(window, "KisLayerBox", Qt::RightDockWidgetArea);

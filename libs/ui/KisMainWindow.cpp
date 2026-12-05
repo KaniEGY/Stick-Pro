@@ -693,6 +693,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         menuBar()->setVisible(true);
     }
 
+    StickProUi::styleWorkspaceDocks(this);
     StickProUi::installModeToolbar(this);
     StickProUi::installDocumentActions(this, {
         actionCollection()->action(QStringLiteral("file_new")),

@@ -13,6 +13,13 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Native document controls forward the original New/Open/Save/Undo/Redo actions, including their enabled state; no duplicate document logic. Rounded tool buttons match the launcher palette.
 - Tests now check isolated Qt resource/cache paths, action forwarding, disabled state and duplicate toolbar prevention.
 
+## Phase 3: cartoon tools and scoped workspace styling
+- Thirteen original vector-style colored tool icons rendered through QPainter, mapped to real factory IDs. Unrecognized tools retain Krita's icons; the original tool activation and shortcuts are unchanged.
+- Rounded hover/active tool buttons; scoped scrollbars and header styling for brush, layer and timeline docks. No global stylesheet or canvas changes. Timeline cells and layer delegates still use Krita's own rendering.
+- Preserve the upstream toolbox section grouping after the application identity change.
+- Smoke checks cover all new icons, plugin fallback, workspace style scope and an untouched canvas.
+- The actual engine and Windows package have not yet been compiled.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

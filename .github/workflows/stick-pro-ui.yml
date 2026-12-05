@@ -7,12 +7,18 @@ on:
       - 'stick-pro/**'
     paths:
       - 'libs/ui/StickProUi.h'
+      - 'libs/ui/StickProToolIcons.h'
+      - 'libs/global/StickProProfile.h'
+      - 'libs/ui/toolbox/**'
       - 'stick-pro/tests/**'
       - '.github/workflows/stick-pro-ui.yml'
   pull_request:
     branches: [master]
     paths:
       - 'libs/ui/StickProUi.h'
+      - 'libs/ui/StickProToolIcons.h'
+      - 'libs/global/StickProProfile.h'
+      - 'libs/ui/toolbox/**'
       - 'stick-pro/tests/**'
       - '.github/workflows/stick-pro-ui.yml'
   workflow_dispatch:

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "StickProUi.h"
+#include "StickProToolIcons.h"
 #include "StickProProfile.h"
 #include <QStandardPaths>
 #include <QApplication>
@@ -22,6 +23,12 @@ int main(int argc, char **argv)
     check(QCoreApplication::applicationName() == QStringLiteral("stickpro"), "separate application identity");
     check(upstreamResources != QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "separate resource directory");
     check(upstreamCache != QStandardPaths::writableLocation(QStandardPaths::CacheLocation), "separate cache directory");
+    const QStringList toolIds={QStringLiteral("KritaShape/KisToolBrush"),QStringLiteral("KritaFill/KisToolFill"),QStringLiteral("KritaShape/KisToolLine"),QStringLiteral("KritaShape/KisToolEllipse"),QStringLiteral("KritaShape/KisToolRectangle"),QStringLiteral("KritaTransform/KisToolMove"),QStringLiteral("KisToolTransform"),QStringLiteral("PathTool"),QStringLiteral("SvgTextTool"),QStringLiteral("KritaSelected/KisToolColorSampler"),QStringLiteral("KisToolSelectOutline"),QStringLiteral("KisToolSelectRectangular"),QStringLiteral("KisToolSelectElliptical")};
+    for (const auto &id : toolIds) {
+        const auto icon=StickProToolIcons::iconFor(id);
+        check(!icon.isNull() && !icon.pixmap(32,32).isNull(),"cartoon tool icon available");
+    }
+    check(StickProToolIcons::iconFor(QStringLiteral("third-party-unknown")).isNull(),"unknown tool uses native fallback");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {
@@ -37,6 +44,12 @@ int main(int argc, char **argv)
     auto *timeline = makeDock("TimelineDocker");
     auto *onions = makeDock("OnionSkinsDocker");
     auto *curves = makeDock("AnimationCurvesDocker");
+    auto *external=makeDock("ExternalPlugin");
+    external->setStyleSheet(QStringLiteral("QDockWidget::title {color: red;}"));
+    StickProUi::styleWorkspaceDocks(&window);
+    check(!presets->styleSheet().isEmpty() && !layers->styleSheet().isEmpty() && !timeline->styleSheet().isEmpty(),"workspace docks styled");
+    check(window.centralWidget()->styleSheet().isEmpty(),"canvas stylesheet untouched");
+    check(external->styleSheet()==QStringLiteral("QDockWidget::title {color: red;}"),"third-party dock stylesheet untouched");
     StickProUi::installModeToolbar(&window);
     StickProUi::installModeToolbar(&window);
     check(window.findChildren<QToolBar *>(QStringLiteral("stickProModeToolbar")).size() == 1, "toolbar must not duplicate");
