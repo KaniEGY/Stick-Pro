@@ -48,6 +48,7 @@
 #include <QScrollArea>
 #include <QActionGroup>
 #include "StickProUi.h"
+#include "StickProArtistUi.h"
 
 #include <kactioncollection.h>
 #include <kactionmenu.h>
@@ -701,6 +702,15 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         actionCollection()->action(QStringLiteral("file_save")),
         actionCollection()->action(QStringLiteral("edit_undo")),
         actionCollection()->action(QStringLiteral("edit_redo"))
+    });
+    StickProArtistUi::install(this, {
+        actionCollection()->action(QStringLiteral("file_new")),
+        actionCollection()->action(QStringLiteral("file_open")),
+        actionCollection()->action(QStringLiteral("edit_undo")),
+        actionCollection()->action(QStringLiteral("edit_redo"))
+    });
+    connect(this, &KisMainWindow::documentSaved, this, [] {
+        StickProArtistUi::controller()->successfulSave();
     });
     this->winId(); // Ensures the native window has been created.
 

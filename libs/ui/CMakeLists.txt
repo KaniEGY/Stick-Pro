@@ -743,6 +743,15 @@ target_link_libraries(kritaui
         kritaresources
 )
 
+# Optional sound effects; an unavailable multimedia backend must not block the editor.
+if(NOT ANDROID)
+    find_package(Qt${QT_MAJOR_VERSION} QUIET COMPONENTS Multimedia)
+    if(TARGET Qt${QT_MAJOR_VERSION}::Multimedia)
+        target_link_libraries(kritaui PRIVATE Qt${QT_MAJOR_VERSION}::Multimedia)
+        target_compile_definitions(kritaui PRIVATE STICKPRO_HAS_MULTIMEDIA=1)
+    endif()
+endif()
+
 if (KRITA_USE_SURFACE_COLOR_MANAGEMENT_API)
     target_link_libraries(kritaui
         PRIVATE

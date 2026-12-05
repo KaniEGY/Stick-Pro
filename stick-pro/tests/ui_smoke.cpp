@@ -2,6 +2,8 @@
 #include "StickProUi.h"
 #include "StickProToolIcons.h"
 #include "StickProTimelineStyle.h"
+#include "StickProArtistUi.h"
+#include <QTemporaryDir>
 #include <QImage>
 #include "StickProProfile.h"
 #include <QStandardPaths>
@@ -51,6 +53,30 @@ int main(int argc, char **argv)
     check(greenPixels>15,"selection rendered as a visible green outline");
     check(cell.pixelColor(79,39)==QColor("#20232b"),"painting stays within cells");
     check(cell.pixelColor(56,19)==QColor("#20232b"),"blank keyframe stays hollow");
+    QTemporaryDir artistDir;
+    check(artistDir.isValid(),"temporary profile directory");
+    const QString artistPath=artistDir.filePath(QStringLiteral("artist.json"));
+    const QString avatarPath=artistDir.filePath(QStringLiteral("avatar.png"));
+    QImage avatar(300,200,QImage::Format_ARGB32);avatar.fill(Qt::blue);
+    check(avatar.save(avatarPath,"PNG"),"avatar fixture");
+    StickProArtist::Profile artist;
+    artist.name=QStringLiteral("Test Artist");artist.xp=250;
+    artist.avatarPng=StickProArtist::loadAvatar(avatarPath);
+    check(!artist.avatarPng.isEmpty(),"bounded avatar import");
+    for(int i=0;i<5;++i)check(StickProArtist::save(artistPath,artist),"atomic repeated profile save");
+    const auto loaded=StickProArtist::load(artistPath);
+    check(loaded.name==artist.name && loaded.xp==250 && !loaded.avatarPng.isEmpty(),"profile round trip");
+    check(StickProArtist::progress(250).level==2 && StickProArtist::progress(250).current==0,"original XP curve");
+    check(StickProArtist::rank(36)==QStringLiteral("S"),"rank curve");
+    check(StickProArtist::progress(StickProArtist::MaxXp).level>36,"bounded XP calculation");
+    QFile invalid(artistDir.filePath(QStringLiteral("invalid.png")));
+    check(invalid.open(QIODevice::WriteOnly),"invalid fixture");
+    invalid.write("not an image");invalid.close();
+    check(StickProArtist::loadAvatar(invalid.fileName()).isEmpty(),"invalid avatar rejected");
+    check(StickProArtist::load(artistPath).name==artist.name,"failed avatar leaves saved profile unchanged");
+    const auto wav=StickProArtistUi::toneWav(StickProArtistUi::Event::Save);
+    check(wav.startsWith("RIFF") && wav.mid(8,4)=="WAVE" && wav.size()==44+6600,"bounded original PCM sound");
+    check(wav!=StickProArtistUi::toneWav(StickProArtistUi::Event::Mode),"distinct sounds");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {
@@ -79,6 +105,9 @@ int main(int argc, char **argv)
     auto *draw = bar->findChild<QPushButton *>(QStringLiteral("stickProDraw"));
     auto *animate = bar->findChild<QPushButton *>(QStringLiteral("stickProAnimate"));
     check(draw && animate, "mode controls missing");
+    StickProArtistUi::install(&window,{});
+    StickProArtistUi::install(&window,{});
+    check(bar->findChildren<QPushButton *>(QStringLiteral("stickProArtist")).size()==1,"artist button installed once");
     QAction save(QStringLiteral("Save"), &window);
     int saves=0;
     QObject::connect(&save, &QAction::triggered, &window, [&] { ++saves; });

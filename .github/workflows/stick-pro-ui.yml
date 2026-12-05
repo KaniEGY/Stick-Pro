@@ -9,6 +9,9 @@ on:
       - 'libs/ui/StickProUi.h'
       - 'libs/ui/StickProToolIcons.h'
       - 'libs/ui/StickProTimelineStyle.h'
+      - 'libs/ui/StickProArtist*.h'
+      - 'libs/ui/KisMainWindow.cpp'
+      - 'libs/ui/CMakeLists.txt'
       - 'plugins/dockers/animation/KisAnimTimelineFrameDelegate.cpp'
       - 'plugins/dockers/animation/KisAnimTimelineFramesView.cpp'
       - 'plugins/dockers/layerdocker/NodeDelegate.cpp'
@@ -22,6 +25,9 @@ on:
       - 'libs/ui/StickProUi.h'
       - 'libs/ui/StickProToolIcons.h'
       - 'libs/ui/StickProTimelineStyle.h'
+      - 'libs/ui/StickProArtist*.h'
+      - 'libs/ui/KisMainWindow.cpp'
+      - 'libs/ui/CMakeLists.txt'
       - 'plugins/dockers/animation/KisAnimTimelineFrameDelegate.cpp'
       - 'plugins/dockers/animation/KisAnimTimelineFramesView.cpp'
       - 'plugins/dockers/layerdocker/NodeDelegate.cpp'
@@ -43,9 +49,9 @@ jobs:
       matrix:
         include:
           - qt: 5
-            package: qtbase5-dev
+            package: qtbase5-dev qtmultimedia5-dev
           - qt: 6
-            package: qt6-base-dev
+            package: qt6-base-dev qt6-multimedia-dev
     steps:
       - uses: actions/checkout@v4
         with:

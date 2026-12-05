@@ -27,6 +27,12 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Removed an upstream debug write of stripe graphics to a fixed /tmp filename and guard against out-of-range color labels.
 - Tests render actual timeline-style helpers into a QImage and check green borders, empty frames and clipping. Engine delegate integration still requires a full build.
 
+## Phase 5: local artist and optional audio foundation
+- Local artist dialog, editable name, normalized PNG/JPEG avatar, XP and ranks using the existing Stick level curve. Atomic bounded profile storage under the isolated application data directory, independent of document files.
+- Starter XP reward: 10 points on a successful save, at most once per minute in a running session. This is cosmetic and does not count drawings or keyframes; cloud sync and other activity rewards are not implemented.
+- Original short PCM chimes for workspace switches, document actions and successful saves. Optional Qt Multimedia backend, off by default, with event toggles, volume and preview. No new drawing/brush audio hooks yet; no custom audio import yet.
+- Standalone tests cover repeated atomic saves, invalid avatar rejection, XP/ranks, PCM format and duplicate controls. Real engine integration and audio-device playback are not tested.
+ 
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
@@ -41,7 +47,7 @@ Prepare the matched Krita Qt/KDE dependencies following the upstream build guide
 ## Release blockers
 - Phase 2 introduces the separate `stickpro` Qt application identity, `stickprorc` defaults/reset target, `stickprodisplayrc` display and tablet settings, and separate usage/crash log names. Qt application-specific resource/cache paths now differ from Krita in the standalone test. Original shipped Krita resource directories, document formats and translation domain are retained. Full engine startup and a complete profile-path audit (including hardcoded plugin paths, language override and platform-specific packaging) are still required. Do not run beside a production Krita profile yet; use a disposable account or VM.
 - Full C++ build, startup, new/open/save/undo/export, animation, tablet and GPU integration need testing.
-- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, artist system, sound effects and separate updater are not implemented.
+- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, per-brush sound effects and separate updater remain unimplemented.
 - Before any redistribution, retain all applicable license files/notices and provide corresponding source. Do not imply KDE endorsement.
 
 Upstream: https://invent.kde.org/graphics/krita | https://github.com/KDE/krita
