@@ -1286,6 +1286,12 @@ KisView* KisMainWindow::addViewAndNotifyLoadingCompleted(KisDocument *document,
 
     KisView *view = KisPart::instance()->createView(document, d->viewManager, this);
     addView(view, subWindow);
+    if (auto *canvasOnly=d->viewManager->actionCollection()->action("view_show_canvas_only")) {
+        if (!canvasOnly->isChecked()) StickProUi::setWelcomeActive(this,false);
+    } else {
+        StickProUi::setWelcomeActive(this,false);
+    }
+    StickProUi::finishWelcomeMode(this);
 
     Q_EMIT guiLoadingFinished();
 
@@ -1829,10 +1835,11 @@ void KisMainWindow::adjustLayoutForWelcomePage()
     }
     QList<QToolBar *> toolbars = findChildren<QToolBar *>();
     for (QToolBar *toolbar : toolbars) {
-        if (toolbar->objectName() != "mainToolBar") {
+        if (toolbar->objectName() != "mainToolBar" && toolbar->objectName() != "stickProModeToolbar") {
             toolbar->hide();
         }
     }
+    StickProUi::setWelcomeActive(this,true);
 }
 
 void KisMainWindow::setActiveView(KisView* view)

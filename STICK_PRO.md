@@ -65,6 +65,12 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - One asynchronous sound at a time, with the backing memory retained until playback stops. Drawing's existing 130 ms throttle is retained; no sound device means no playback.
 - Standalone Windows/Linux C++ checks cover volume scaling, signed samples, mute, malformed audio, and native Windows compile/link. Actual audible output and integration with the packaged engine remain to be tested.
  
+## Phase 12: real Windows startup refinements
+- Runtime build 47539303536 passed native Windows startup and BMP-to-PNG export with the WinMM fallback integrated; uploaded preview artifact 15942891942. The audio PCM/compile tests passed, but actual audible output still needs a real device test.
+- Based on the actual earlier startup screenshot, hide the legacy upstream news column and unrelated promotional links, retain attribution/manual, point the source link to Stick Pro, and give recent projects more space. Guard thumbnail sizing against zero columns at small widths.
+- Preserve the Stick Pro toolbar on the home screen so Artist and Updates remain accessible; disable workspace mode buttons until a document exists. Launcher mode selection is deferred until a view is added, and a cancelled New Document dialog clears the pending selection.
+- Add smoke checks for deferred mode, cancellation, and toolbar visibility. The new full-engine integration and screen layout require the next Windows build to verify.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

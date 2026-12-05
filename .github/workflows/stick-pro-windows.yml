@@ -6,6 +6,9 @@ on:
       - '.github/workflows/stick-pro-windows.yml'
       - 'stick-pro/*.ps1'
       - 'libs/ui/CMakeLists.txt'
+      - 'libs/ui/StickPro*.h'
+      - 'libs/ui/KisWelcomePageWidget.cpp'
+      - 'libs/ui/KisMainWindow.cpp'
       - 'CMakeLists.txt'
   workflow_dispatch:
 permissions:

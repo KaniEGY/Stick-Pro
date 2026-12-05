@@ -148,6 +148,18 @@ int main(int argc, char **argv)
     check(saves==1, "disabled action cannot trigger");
     window.show();
     app.processEvents();
+    StickProUi::setWelcomeActive(&window,true);
+    check(!bar->isHidden() && !draw->isEnabled() && !animate->isEnabled(),"welcome keeps toolbar but disables editor mode buttons");
+    check(bar->findChild<QPushButton *>(QStringLiteral("stickProUpdates"))->isEnabled(),"welcome updates accessible");
+    StickProUi::requestWelcomeMode(&window,true);
+    check(window.dockWidgetArea(timeline)==Qt::RightDockWidgetArea,"request does not change docks before document");
+    StickProUi::cancelWelcomeMode(&window);
+    check(!StickProUi::finishWelcomeMode(&window),"cancelled request does not alter workspace");
+    StickProUi::setWelcomeActive(&window,false);
+    check(draw->isEnabled() && animate->isEnabled(),"editor mode controls restored");
+    StickProUi::requestWelcomeMode(&window,true);
+    check(StickProUi::finishWelcomeMode(&window),"pending animation applied on document creation");
+    check(!StickProUi::finishWelcomeMode(&window),"pending mode consumed once");
     animate->click();
     check(window.dockWidgetArea(toolbox) == Qt::LeftDockWidgetArea, "toolbox must be left");
     check(window.dockWidgetArea(presets) == Qt::RightDockWidgetArea, "presets must be right");

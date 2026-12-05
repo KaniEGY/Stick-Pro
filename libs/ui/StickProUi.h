@@ -74,6 +74,7 @@ QPushButton#stickProAnimate { background:#0877b4; border-color:#43b6ef; }
 QPushButton#stickProDraw:hover, QPushButton#stickProAnimate:hover { border-color:#ffe18a; }
 QPushButton#stickProDraw:focus, QPushButton#stickProAnimate:focus { border-color:#ffffff; }
 QPushButton#stickProDraw:checked, QPushButton#stickProAnimate:checked { border-color:#ffd348; }
+QPushButton:disabled { color:#8993a5; background:#30343f; border-color:#3c4350; }
 )QSS");
 }
 inline QPushButton *modeButton(QWidget *parent, bool animation)
@@ -178,6 +179,36 @@ inline void installDocumentActions(QMainWindow *window, const QList<QAction *> &
     }
     if (added) bar->setProperty("stickProDocumentActionsInstalled", true);
 }
+inline void setWelcomeActive(QMainWindow *window,bool welcome)
+{
+    if(!window)return;
+    auto *bar=window->findChild<QToolBar *>(QStringLiteral("stickProModeToolbar"));
+    if(!bar)return;
+    // Krita normally hides every toolbar except mainToolBar on its welcome
+    // page. Keep the independent Artist and Updates actions accessible.
+    bar->show();
+    for(const char *id:{"stickProDraw","stickProAnimate"}) {
+        if(auto *button=bar->findChild<QPushButton *>(QString::fromLatin1(id)))
+            button->setEnabled(!welcome);
+    }
+}
+inline void requestWelcomeMode(QMainWindow *window,bool animation)
+{
+    if(window)window->setProperty("stickProPendingWelcomeMode",animation?2:1);
+}
+inline void cancelWelcomeMode(QMainWindow *window)
+{
+    if(window)window->setProperty("stickProPendingWelcomeMode",0);
+}
+inline bool finishWelcomeMode(QMainWindow *window)
+{
+    if(!window)return false;
+    const int pending=window->property("stickProPendingWelcomeMode").toInt();
+    cancelWelcomeMode(window);
+    if(pending!=1 && pending!=2)return false;
+    applyMode(window,pending==2);
+    return true;
+}
 inline void installModeToolbar(QMainWindow *window)
 {
     if (!window || window->findChild<QToolBar *>(QStringLiteral("stickProModeToolbar"))) return;
@@ -211,7 +242,7 @@ inline QFrame *welcomePanel(QWidget *parent, QPushButton **draw, QPushButton **a
     title->setAlignment(Qt::AlignCenter);
     title->setStyleSheet(QStringLiteral("color:#ffd348;font-size:29px;font-weight:700;"));
     layout->addWidget(title);
-    auto *subtitle = new QLabel(label("What do you want to create?", "انت داخل تعمل إيه؟"), panel);
+    auto *subtitle = new QLabel(label("Create a new drawing or animation", "ابدأ رسمة أو مشروع أنيميشن جديد"), panel);
     subtitle->setAlignment(Qt::AlignCenter);
     subtitle->setStyleSheet(QStringLiteral("color:#f1f3f7;font-size:15px;"));
     layout->addWidget(subtitle);
@@ -230,6 +261,10 @@ inline QFrame *welcomePanel(QWidget *parent, QPushButton **draw, QPushButton **a
     credit->setWordWrap(true);
     credit->setStyleSheet(QStringLiteral("color:#b9c0ce;font-size:11px;"));
     layout->addWidget(credit);
+    auto *version=new QLabel(QStringLiteral("v0.1.0  •  DEVELOPMENT PREVIEW"),panel);
+    version->setAlignment(Qt::AlignCenter);
+    version->setStyleSheet(QStringLiteral("color:#8795ad;font-size:11px;"));
+    layout->addWidget(version);
     return panel;
 }
 } // namespace StickProUi
