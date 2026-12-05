@@ -39,8 +39,10 @@ mod tests{
  use super::*;
  #[test]fn recovery_round_trip_and_cleanup(){
   let dir=tempfile::tempdir().unwrap();let path=dir.path().join("recovery.json");let p=Project::default();
-  save(&path,&p,Some("original.stick".into())).unwrap();let loaded=load(&path).unwrap().unwrap();
-  assert_eq!(loaded.project,p);assert_eq!(loaded.original_path.as_deref(),Some("original.stick"));
+  save(&path,&p,Some("original.stick".into())).unwrap();
+  let mut updated=p.clone();updated.name="Updated".into();save(&path,&updated,Some("original.stick".into())).unwrap();
+  let loaded=load(&path).unwrap().unwrap();
+  assert_eq!(loaded.project,updated);assert_eq!(loaded.original_path.as_deref(),Some("original.stick"));
   remove(Some(&path));assert!(load(&path).unwrap().is_none());
  }
  #[test]fn invalid_recovery_is_not_loaded(){

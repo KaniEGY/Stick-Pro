@@ -50,7 +50,8 @@ impl Default for Project {
 }
 impl Project {
     pub fn valid(&self)->bool {
-        self.schema==1 && (16..=4096).contains(&self.width) && (16..=4096).contains(&self.height)
+        self.schema==1 && !self.name.trim().is_empty() && self.name.chars().count()<=128
+        && (16..=4096).contains(&self.width) && (16..=4096).contains(&self.height)
         && (1..=60).contains(&self.fps) && (1..=MAX_FRAMES).contains(&self.length)
         && !self.layers.is_empty() && self.layers.len()<=MAX_LAYERS
         && self.layers.iter().all(|l|l.opacity.is_finite()&&(0.0..=1.0).contains(&l.opacity)
@@ -131,6 +132,10 @@ mod tests{
         let mut l=Layer::new("test");l.keys.insert(0,Frame::default());
         l.editable_frame(4).marks.push(Mark{points:vec![[1.,1.]],rgba:[0,0,0,255],width:3.});
         assert!(l.exposed(3).unwrap().marks.is_empty());assert_eq!(l.exposed(6).unwrap().marks.len(),1);
+    }
+    #[test] fn invalid_project_name_is_rejected(){
+        let mut p=Project::default();p.name="   ".into();assert!(!p.valid());
+        p.name="x".repeat(129);assert!(!p.valid());
     }
     #[test] fn roundtrip(){
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("a.stick");

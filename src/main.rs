@@ -5,16 +5,23 @@ mod brush;
 mod design;
 mod history;
 mod recovery;
-use design::{BG,PANEL,GREEN};
+use design::{BG,GREEN};
 use eframe::egui::{self,Color32,Pos2,Rect,RichText,Stroke,Sense,Vec2,StrokeKind};
 use model::{Project,Layer,Frame,Mark,Cell,MAX_FRAMES,MAX_LAYERS};
 use history::HistoryEntry;
-use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration}};
+use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration},sync::mpsc::{self,Receiver,TryRecvError}};
 #[derive(Clone,Copy,PartialEq,Debug)]
 enum Tool{Pen,Marker,Eraser,Line,Rectangle,Ellipse,Hand}
 const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen"),(Tool::Marker,"Marker"),(Tool::Eraser,"Stroke eraser"),(Tool::Line,"Line"),(Tool::Rectangle,"Rectangle"),(Tool::Ellipse,"Ellipse"),(Tool::Hand,"Pan")];
 #[derive(Clone,Copy,PartialEq)]
 enum Mode{Draw,Animate}
+#[derive(Clone)]
+struct ProjectSettingsDraft{name:String,width:u32,height:u32,fps:u32,length:u32}
+impl From<&Project> for ProjectSettingsDraft{
+    fn from(p:&Project)->Self{Self{name:p.name.clone(),width:p.width,height:p.height,fps:p.fps,length:p.length}}
+}
+enum ExportMessage{Progress(u32),Finished(Result<(),String>)}
+struct ExportJob{receiver:Receiver<ExportMessage>,completed:u32,total:u32}
 struct App{
     p:Project, path:Option<PathBuf>, layer:usize,time:u32, selected:BTreeSet<Cell>,
     undo:Vec<HistoryEntry>,redo:Vec<HistoryEntry>, dirty:bool, mode:Mode,tool:Tool,
@@ -22,9 +29,10 @@ struct App{
     draft:Option<Mark>, erase_before:Option<Project>,play:bool,last_tick:Instant,
     onion:bool,settings:bool,status:String,drag:Option<Cell>,drag_shift:i32,
     cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<(Color32,u8,u32,bool)>, smoothing:f32, radius:u8, ui_scale:f32, light:bool, stroke_end:Option<[f32;2]>, recovery_file:Option<PathBuf>, recovery:Option<recovery::Snapshot>, pending_recovery:bool, autosave_last:Instant,
+    project_settings_open:bool,project_draft:Option<ProjectSettingsDraft>,export_job:Option<ExportJob>,
 }
 impl Default for App{
-    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None,smoothing:0.35,radius:9,ui_scale:1.,light:false,stroke_end:None,recovery_file:recovery::default_path(),recovery:None,pending_recovery:false,autosave_last:Instant::now()}}
+    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None,smoothing:0.35,radius:9,ui_scale:1.,light:false,stroke_end:None,recovery_file:recovery::default_path(),recovery:None,pending_recovery:false,autosave_last:Instant::now(),project_settings_open:false,project_draft:None,export_job:None}}
 }
 #[derive(serde::Serialize,serde::Deserialize)]
 struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32, #[serde(default="default_smoothing")] smoothing:f32, #[serde(default="default_radius")] radius:u8, #[serde(default="default_scale")] ui_scale:f32, #[serde(default)] light:bool, #[serde(default="default_layer_width")] layer_width:f32, #[serde(default="default_timeline_height")] timeline_height:f32 }
@@ -114,6 +122,70 @@ impl App{
             }
         }
     }
+    fn export_sequence(&mut self){
+        if self.export_job.is_some(){return}
+        let Some(parent)=rfd::FileDialog::new().pick_folder() else{return};
+        let project=self.p.clone();let total=project.length;let (tx,rx)=mpsc::channel();
+        let worker=std::thread::Builder::new().name("stick-png-export".into()).spawn(move||{
+            let mut output=None;
+            for index in 1..=999{
+                let name=if index==1{"StickPro_Frames".to_owned()}else{format!("StickPro_Frames_{index}")};
+                let candidate=parent.join(name);
+                match std::fs::create_dir(&candidate){Ok(())=>{output=Some(candidate);break},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>continue,Err(e)=>{let _=tx.send(ExportMessage::Finished(Err(e.to_string())));return}}
+            }
+            let Some(output)=output else{let _=tx.send(ExportMessage::Finished(Err("Could not create a unique export folder".into())));return};
+            for frame in 0..total{
+                let Some(image)=render::render(&project,frame) else{let _=tx.send(ExportMessage::Finished(Err(format!("Could not render frame {}",frame+1))));return};
+                let path=output.join(format!("frame_{:04}.png",frame+1));
+                if let Err(e)=image.save_png(&path){let _=tx.send(ExportMessage::Finished(Err(format!("Frame {}: {e}",frame+1))));return;}
+                if tx.send(ExportMessage::Progress(frame+1)).is_err(){return;}
+            }
+            let _=tx.send(ExportMessage::Finished(Ok(())));
+        });
+        match worker{
+            Ok(_)=>{self.export_job=Some(ExportJob{receiver:rx,completed:0,total});self.status="Exporting PNG frame sequence in the background".into();}
+            Err(e)=>self.status=format!("Could not start export worker: {e}"),
+        }
+    }
+    fn poll_export(&mut self,ctx:&egui::Context){
+        let mut finished=None;
+        if let Some(job)=self.export_job.as_mut(){
+            loop{match job.receiver.try_recv(){
+                Ok(ExportMessage::Progress(n))=>job.completed=n,
+                Ok(ExportMessage::Finished(result))=>{finished=Some(result);break},
+                Err(TryRecvError::Empty)=>break,
+                Err(TryRecvError::Disconnected)=>{finished=Some(Err("PNG export worker stopped unexpectedly".into()));break},
+            }}
+        }
+        if let Some(result)=finished{
+            self.export_job=None;
+            self.status=match result{Ok(())=>"PNG frame sequence exported successfully".into(),Err(e)=>format!("PNG sequence export failed: {e}")};
+        }
+        if self.export_job.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
+    }
+    fn project_settings_window(&mut self,ctx:&egui::Context){
+        if !self.project_settings_open{return}
+        let min_len=self.p.layers.iter().flat_map(|l|l.keys.keys()).max().map(|t|t+1).unwrap_or(1);
+        let mut visible=self.project_settings_open;let mut action=0;
+        if let Some(draft)=self.project_draft.as_mut(){
+            egui::Window::new("Project settings").collapsible(false).open(&mut visible).show(ctx,|ui|{
+                ui.label("Project name");ui.text_edit_singleline(&mut draft.name);
+                ui.horizontal(|ui|{ui.add(egui::DragValue::new(&mut draft.width).range(16..=4096).prefix("Width "));ui.add(egui::DragValue::new(&mut draft.height).range(16..=4096).prefix("Height "));});
+                ui.horizontal(|ui|{ui.add(egui::DragValue::new(&mut draft.fps).range(1..=60).suffix(" fps"));ui.add(egui::DragValue::new(&mut draft.length).range(min_len..=MAX_FRAMES).prefix("Frames "));});
+                ui.separator();ui.small("Changing canvas dimensions keeps existing artwork at its current document coordinates; it does not scale the artwork.");
+                ui.horizontal(|ui|{if ui.button("Apply settings").clicked(){action=1;}if ui.button("Cancel").clicked(){action=2;}});
+            });
+        }
+        if action!=0{visible=false;}
+        self.project_settings_open=visible;
+        if action==1{
+            if let Some(draft)=self.project_draft.take(){
+                let old=self.p.clone();self.p.name=draft.name.trim().to_owned();self.p.width=draft.width;self.p.height=draft.height;self.p.fps=draft.fps;self.p.length=draft.length;
+                if self.p.valid(){self.normalize();self.snapshot(old);self.status="Project settings updated".into();}
+                else{self.p=old;self.status="Invalid project settings; changes were not applied".into();}
+            }
+        }else if action==2||!visible{self.project_draft=None;}
+    }
     fn delete_keys(&mut self){
         let cells=if self.selected.is_empty(){BTreeSet::from([(self.layer,self.time)])}else{self.selected.clone()};
         let old=self.p.clone();if self.p.delete(&cells){self.snapshot(old);self.selected.clear();self.status="Keyframes deleted".into();}
@@ -159,6 +231,8 @@ impl App{
                 ui.label(format!("{}{}",self.p.name,if self.dirty{" *"}else{""}));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
                     if ui.button(RichText::new("Export PNG").color(self.accent)).clicked(){self.export()}
+                    if ui.add_enabled(self.export_job.is_none(),egui::Button::new("Export frames")).clicked(){self.export_sequence()}
+                    if ui.button("Project settings").clicked(){self.project_draft=Some(ProjectSettingsDraft::from(&self.p));self.project_settings_open=true;}
                     if ui.button("Customize").clicked(){self.settings=!self.settings;}
                     ui.selectable_value(&mut self.mode,Mode::Animate,"Animate");
                     ui.selectable_value(&mut self.mode,Mode::Draw,"Draw");
@@ -435,22 +509,22 @@ impl eframe::App for App{
                 }
                 self.pending_recovery=false;
             }else if choice==2{self.clear_recovery();self.pending_recovery=false;self.status="Recovery discarded".into();}
-            ctx.request_repaint_after(Duration::from_millis(150));
             return;
         }
+        self.poll_export(ctx);
         if self.dirty{ctx.request_repaint_after(Duration::from_secs(2));}
         if self.play{
             let interval=Duration::from_secs_f64(1./self.p.fps as f64);let elapsed=self.last_tick.elapsed();
             if elapsed>=interval{let steps=(elapsed.as_secs_f64()/interval.as_secs_f64()).floor() as u32;self.time=(self.time+steps%self.p.length)%self.p.length;self.last_tick=Instant::now();}
             ctx.request_repaint_after(interval);
         }
-        if !ctx.wants_keyboard_input()&&!self.pending_new&&!self.pending_close&&!self.settings&&self.draft.is_none()&&self.erase_before.is_none(){
+        if !ctx.wants_keyboard_input()&&!self.pending_new&&!self.pending_close&&!self.settings&&!self.project_settings_open&&self.draft.is_none()&&self.erase_before.is_none(){
             if ctx.input(|i|i.key_pressed(egui::Key::Delete)){self.delete_keys();}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::Z)){if ctx.input(|i|i.modifiers.shift){self.redo()}else{self.undo()}}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::S)){self.save()}
         }
         self.top(ctx);
-        egui::TopBottomPanel::bottom("status").show(ctx,|ui|{ui.horizontal(|ui|{ui.small(&self.status);ui.separator();ui.small(format!("{} × {} • {} layers",self.p.width,self.p.height,self.p.layers.len()));});});
+        egui::TopBottomPanel::bottom("status").show(ctx,|ui|{ui.horizontal(|ui|{ui.small(&self.status);ui.separator();ui.small(format!("{} × {} • {} layers",self.p.width,self.p.height,self.p.layers.len()));if let Some(job)=&self.export_job{ui.separator();ui.add(egui::ProgressBar::new(job.completed as f32/job.total.max(1) as f32).desired_width(170.).text(format!("Exporting {}/{}",job.completed,job.total)));}});});
         self.timeline(ctx);self.tools(ctx);self.layers(ctx);self.canvas(ctx);
         if self.settings{let mut open=self.settings;egui::Window::new("Customize Studio").open(&mut open).show(ctx,|ui|{
             ui.label("Accent color");ui.color_edit_button_srgba(&mut self.accent);
@@ -462,6 +536,7 @@ impl eframe::App for App{
             if ui.button("Reset appearance").clicked(){self.accent=Color32::from_rgb(255,205,67);self.radius=9;self.ui_scale=1.;self.light=false;self.cell_width=29.;}
             ui.label("Drag the timeline and layer dividers to resize panels.");
         });self.settings=open;}
+        self.project_settings_window(ctx);
         if self.pending_new{egui::Window::new("Unsaved project").collapsible(false).show(ctx,|ui|{
             ui.label("Create a new project and discard unsaved changes?");
             ui.horizontal(|ui|{if ui.button("Discard and create").clicked(){self.new_project();self.pending_new=false;}if ui.button("Cancel").clicked(){self.pending_new=false;}});
