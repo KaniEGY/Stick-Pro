@@ -1,3 +1,7 @@
 /target
 /dist
+*.stick
 *.stick.tmp
+*.stick-recovery
+recovery.json
+/StickPro_Frames*/

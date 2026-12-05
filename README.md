@@ -8,7 +8,7 @@ A clean-room Rust implementation of a drawing and 2D animation studio. The exist
 - Drawing and animation workspaces, pen, translucent marker, whole-stroke eraser, line, rectangle, ellipse and pan/zoom.
 - Independent layer keyframes with held exposures, Ctrl multi-selection, horizontal group drag, green selection border, context menu and Delete. Paint locks do not block key deletion. Destination collisions are rejected atomically.
 - Layer visibility, opacity, name and creation/deletion; bounded undo/redo history.
-- Local JSON .stick projects, validated loading, atomic save, single-frame PNG export and background PNG-sequence export into a new non-overwriting folder.
+- Local JSON .stick projects, validated loading, atomic save, single-frame PNG export and cancellable background PNG-sequence export into a new non-overwriting folder.
 - Project settings for canvas dimensions, project name, FPS and frame count; canvas resizing preserves existing document coordinates.
 - User-adjustable accent, panel sizing and frame-cell width; accent, zoom and cell width persist locally. Animated toolbar hover transitions.
 
@@ -26,7 +26,7 @@ A clean-room Rust implementation of a drawing and 2D animation studio. The exist
 ## Keyboard and workflow
 - `Ctrl+S`: save; `Ctrl+Z`: undo; `Ctrl+Shift+Z`: redo.
 - `Ctrl` + click on timeline keys: multi-select; drag a key to move the selected group; `Delete` removes selected keys.
-- Export frames writes `frame_0001.png`, etc. into a newly created `StickPro_Frames` folder (or a numbered sibling), so existing exports are not overwritten.
+- Export frames writes `frame_0001.png`, etc. into a newly created `StickPro_Frames` folder (or a numbered sibling), so existing exports are not overwritten. The background job can be cancelled.
 
 ## Not yet implemented
 A production raster/brush engine, pressure and tilt, custom brush import, masks, blending modes, fill, pixel eraser, selection transforms, KRA/PSD import, video export, artist system, sound, Arabic shaping/localization, advanced workspace presets, a production installer/updater are future work. Preview uses CPU rendering and vector strokes; no feature parity or runtime performance claims. Existing project formats are not compatible with this first model. The reference UI is a design direction, not a screenshot of this application.

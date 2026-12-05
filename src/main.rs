@@ -5,11 +5,12 @@ mod brush;
 mod design;
 mod history;
 mod recovery;
+mod export;
 use design::{BG,GREEN};
 use eframe::egui::{self,Color32,Pos2,Rect,RichText,Stroke,Sense,Vec2,StrokeKind};
 use model::{Project,Layer,Frame,Mark,Cell,MAX_FRAMES,MAX_LAYERS};
 use history::HistoryEntry;
-use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration},sync::mpsc::{self,Receiver,TryRecvError}};
+use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration},sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::{self,Receiver,TryRecvError}}};
 #[derive(Clone,Copy,PartialEq,Debug)]
 enum Tool{Pen,Marker,Eraser,Line,Rectangle,Ellipse,Hand}
 const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen"),(Tool::Marker,"Marker"),(Tool::Eraser,"Stroke eraser"),(Tool::Line,"Line"),(Tool::Rectangle,"Rectangle"),(Tool::Ellipse,"Ellipse"),(Tool::Hand,"Pan")];
@@ -20,8 +21,8 @@ struct ProjectSettingsDraft{name:String,width:u32,height:u32,fps:u32,length:u32}
 impl From<&Project> for ProjectSettingsDraft{
     fn from(p:&Project)->Self{Self{name:p.name.clone(),width:p.width,height:p.height,fps:p.fps,length:p.length}}
 }
-enum ExportMessage{Progress(u32),Finished(Result<(),String>)}
-struct ExportJob{receiver:Receiver<ExportMessage>,completed:u32,total:u32}
+enum ExportMessage{Progress(u32),Finished(Result<PathBuf,String>)}
+struct ExportJob{receiver:Receiver<ExportMessage>,completed:u32,total:u32,cancel:Arc<AtomicBool>}
 struct App{
     p:Project, path:Option<PathBuf>, layer:usize,time:u32, selected:BTreeSet<Cell>,
     undo:Vec<HistoryEntry>,redo:Vec<HistoryEntry>, dirty:bool, mode:Mode,tool:Tool,
@@ -126,24 +127,13 @@ impl App{
         if self.export_job.is_some(){return}
         let Some(parent)=rfd::FileDialog::new().pick_folder() else{return};
         let project=self.p.clone();let total=project.length;let (tx,rx)=mpsc::channel();
+        let cancel=Arc::new(AtomicBool::new(false));let worker_cancel=cancel.clone();
         let worker=std::thread::Builder::new().name("stick-png-export".into()).spawn(move||{
-            let mut output=None;
-            for index in 1..=999{
-                let name=if index==1{"StickPro_Frames".to_owned()}else{format!("StickPro_Frames_{index}")};
-                let candidate=parent.join(name);
-                match std::fs::create_dir(&candidate){Ok(())=>{output=Some(candidate);break},Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>continue,Err(e)=>{let _=tx.send(ExportMessage::Finished(Err(e.to_string())));return}}
-            }
-            let Some(output)=output else{let _=tx.send(ExportMessage::Finished(Err("Could not create a unique export folder".into())));return};
-            for frame in 0..total{
-                let Some(image)=render::render(&project,frame) else{let _=tx.send(ExportMessage::Finished(Err(format!("Could not render frame {}",frame+1))));return};
-                let path=output.join(format!("frame_{:04}.png",frame+1));
-                if let Err(e)=image.save_png(&path){let _=tx.send(ExportMessage::Finished(Err(format!("Frame {}: {e}",frame+1))));return;}
-                if tx.send(ExportMessage::Progress(frame+1)).is_err(){return;}
-            }
-            let _=tx.send(ExportMessage::Finished(Ok(())));
+            let result=export::export_png_sequence(&project,&parent,&worker_cancel,|n|tx.send(ExportMessage::Progress(n)).is_ok());
+            let _=tx.send(ExportMessage::Finished(result));
         });
         match worker{
-            Ok(_)=>{self.export_job=Some(ExportJob{receiver:rx,completed:0,total});self.status="Exporting PNG frame sequence in the background".into();}
+            Ok(_)=>{self.export_job=Some(ExportJob{receiver:rx,completed:0,total,cancel});self.status="Exporting PNG frame sequence in the background".into();}
             Err(e)=>self.status=format!("Could not start export worker: {e}"),
         }
     }
@@ -159,7 +149,7 @@ impl App{
         }
         if let Some(result)=finished{
             self.export_job=None;
-            self.status=match result{Ok(())=>"PNG frame sequence exported successfully".into(),Err(e)=>format!("PNG sequence export failed: {e}")};
+            self.status=match result{Ok(path)=>format!("PNG sequence exported to {}",path.display()),Err(e) if e=="Export cancelled"=>"PNG sequence export cancelled".into(),Err(e)=>format!("PNG sequence export failed: {e}")};
         }
         if self.export_job.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
     }
@@ -524,7 +514,7 @@ impl eframe::App for App{
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::S)){self.save()}
         }
         self.top(ctx);
-        egui::TopBottomPanel::bottom("status").show(ctx,|ui|{ui.horizontal(|ui|{ui.small(&self.status);ui.separator();ui.small(format!("{} × {} • {} layers",self.p.width,self.p.height,self.p.layers.len()));if let Some(job)=&self.export_job{ui.separator();ui.add(egui::ProgressBar::new(job.completed as f32/job.total.max(1) as f32).desired_width(170.).text(format!("Exporting {}/{}",job.completed,job.total)));}});});
+        egui::TopBottomPanel::bottom("status").show(ctx,|ui|{ui.horizontal(|ui|{ui.small(&self.status);ui.separator();ui.small(format!("{} × {} • {} layers",self.p.width,self.p.height,self.p.layers.len()));if let Some(job)=&self.export_job{ui.separator();ui.add(egui::ProgressBar::new(job.completed as f32/job.total.max(1) as f32).desired_width(170.).text(format!("Exporting {}/{}",job.completed,job.total)));if ui.small_button("Cancel").clicked(){job.cancel.store(true,Ordering::Relaxed);}}});});
         self.timeline(ctx);self.tools(ctx);self.layers(ctx);self.canvas(ctx);
         if self.settings{let mut open=self.settings;egui::Window::new("Customize Studio").open(&mut open).show(ctx,|ui|{
             ui.label("Accent color");ui.color_edit_button_srgba(&mut self.accent);
