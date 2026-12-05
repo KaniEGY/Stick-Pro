@@ -18,12 +18,23 @@ struct App{
     color:Color32,accent:Color32,width:f32,opacity:f32,zoom:f32,pan:Vec2,
     draft:Option<Mark>, erase_before:Option<Project>,play:bool,last_tick:Instant,
     onion:bool,settings:bool,status:String,drag:Option<Cell>,drag_shift:i32,
-    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,
+    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<Color32>,
 }
 impl Default for App{
-    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false}}
+    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None}}
 }
+#[derive(serde::Serialize,serde::Deserialize)]
+struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32 }
 impl App{
+    fn from_context(cc:&eframe::CreationContext<'_>)->Self{
+        let mut app=Self::default();
+        if let Some(p)=cc.storage.and_then(|s|eframe::get_value::<Preferences>(s,"stick.preferences.v1")){
+            app.accent=Color32::from_rgb(p.accent[0],p.accent[1],p.accent[2]);
+            if p.cell_width.is_finite(){app.cell_width=p.cell_width.clamp(16.,42.);}
+            if p.zoom.is_finite(){app.zoom=p.zoom.clamp(0.25,3.);}
+        }
+        app
+    }
     fn snapshot(&mut self,old:Project){
         if old==self.p{return}
         if self.undo.len()>=24{self.undo.remove(0);}
@@ -80,7 +91,9 @@ impl App{
             Err(e)=>self.status=e.into()
         }
     }
-    fn theme(&self,ctx:&egui::Context){
+    fn theme(&mut self,ctx:&egui::Context){
+        if self.last_theme==Some(self.accent){return}
+        self.last_theme=Some(self.accent);
         let mut v=egui::Visuals::dark();v.panel_fill=PANEL;v.window_fill=PANEL;v.extreme_bg_color=BG;
         v.widgets.inactive.bg_fill=Color32::from_rgb(42,46,56);
         v.widgets.hovered.bg_fill=Color32::from_rgb(57,62,74);
@@ -128,7 +141,8 @@ impl App{
                 for (tool,label) in TOOLS{
                     let (r,res)=ui.allocate_exact_size(Vec2::splat(44.),Sense::click());
                     let active=self.tool==tool;
-                    let fill=if active{self.accent.gamma_multiply(0.25)}else if res.hovered(){Color32::from_rgb(54,59,70)}else{PANEL};
+                    let hover=ctx.animate_bool(res.id,res.hovered()||active);
+                    let fill=if active{self.accent.gamma_multiply(0.25)}else{Color32::from_rgb((31.+23.*hover) as u8,(34.+25.*hover) as u8,(42.+28.*hover) as u8)};
                     ui.painter().rect_filled(r,10.,fill);
                     if active{ui.painter().rect_stroke(r,10.,Stroke::new(1.5,self.accent),StrokeKind::Inside);}
                     icon(ui.painter(),r,tool,if active{self.accent}else{Color32::from_rgb(215,219,228)});
@@ -206,6 +220,7 @@ impl App{
             ui.separator();
             let cw=self.cell_width;let rows=self.p.layers.len();let cols=self.p.length;
             let mut action=None;
+            let mut move_delta=0;
             egui::ScrollArea::both().id_salt("timeline-scroll").auto_shrink([false,false]).show_viewport(ui,|ui,viewport|{
                 let (rect,_)=ui.allocate_exact_size(Vec2::new(118.+cw*cols as f32,24.+29.*rows as f32),Sense::hover());
                 let clip=ui.clip_rect();
@@ -241,9 +256,9 @@ impl App{
                         if selected{p.rect_stroke(r,5.,Stroke::new(2.,GREEN),StrokeKind::Inside);}
                         if t==self.time{p.line_segment([r.left_top(),r.left_bottom()],Stroke::new(1.5,self.accent));}
                         if res.clicked(){action=Some((0,l,t,ctx.input(|i|i.modifiers.ctrl||i.modifiers.command)));}
-                        if res.drag_started()&&key.is_some(){if !selected{self.selected=BTreeSet::from([cell]);}self.drag=Some(cell);self.drag_shift=0;}
-                        if self.drag==Some(cell)&&res.dragged(){self.drag_shift=(res.drag_delta().x/cw).round() as i32;}
-                        if self.drag==Some(cell)&&res.drag_stopped(){let delta=self.drag_shift;self.drag=None;self.drag_shift=0;action=Some((3,l,t,false));self.status=format!("Move {delta}");}
+                        if res.drag_started()&&key.is_some(){if !selected{self.selected=BTreeSet::from([cell]);}self.drag=Some(cell);self.drag_shift=0;self.drag_distance=0.;}
+                        if self.drag==Some(cell)&&res.dragged(){self.drag_distance+=res.drag_delta().x;self.drag_shift=(self.drag_distance/cw).round() as i32;}
+                        if self.drag==Some(cell)&&res.drag_stopped(){move_delta=self.drag_shift;self.drag=None;self.drag_shift=0;action=Some((3,l,t,false));}
                         res.context_menu(|ui|{
                             if ui.button("Delete selected keyframes").clicked(){if !selected{self.selected=BTreeSet::from([cell]);}action=Some((1,l,t,false));ui.close_menu();}
                             if ui.button("Deselect all").clicked(){action=Some((2,l,t,false));ui.close_menu();}
@@ -252,7 +267,7 @@ impl App{
                 }
             });
             if let Some((kind,l,t,multi))=action{
-                match kind{0=>self.select((l,t),multi),1=>self.delete_keys(),2=>self.selected.clear(),3=>{let delta=self.status.strip_prefix("Move ").and_then(|v|v.parse().ok()).unwrap_or(0);self.move_keys(delta)},_=>{}}
+                match kind{0=>self.select((l,t),multi),1=>self.delete_keys(),2=>self.selected.clear(),3=>self.move_keys(move_delta),_=>{}}
             }
             if let Some(origin)=self.drag{ui.small(format!("Moving frame {} by {:+} cells",origin.1+1,self.drag_shift));}
             ui.small("Ctrl + click: multi-select   •   Drag: move keys   •   Delete: remove keys");
@@ -267,7 +282,10 @@ impl App{
             painter.rect_filled(canvas,0.,Color32::from_rgb(249,247,242));
             if self.onion&&self.time>0{for l in self.p.layers.iter().rev().filter(|l|l.visible){if let Some(f)=l.exposed(self.time-1){for m in &f.marks{paint_mark(&painter,canvas,fit,m,0.17*l.opacity);}}}}
             for l in self.p.layers.iter().rev().filter(|l|l.visible){if let Some(f)=l.exposed(self.time){for m in &f.marks{paint_mark(&painter,canvas,fit,m,l.opacity);}}}
-            if let Some(m)=&self.draft{paint_mark(&painter,canvas,fit,m,self.p.layers[self.layer].opacity);}
+            if let Some(m)=&self.draft{
+                if self.tool==Tool::Ellipse&&m.points.len()>1{let mut visible=m.clone();visible.points.remove(0);paint_mark(&painter,canvas,fit,&visible,self.p.layers[self.layer].opacity);}
+                else{paint_mark(&painter,canvas,fit,m,self.p.layers[self.layer].opacity);}
+            }
             let pos=res.interact_pointer_pos().filter(|p|canvas.contains(*p)).map(|p|[(p.x-canvas.left())/fit,(p.y-canvas.top())/fit]);
             let editable=!self.p.layers[self.layer].locked&&self.p.layers[self.layer].visible&&!self.play;
             if self.tool==Tool::Hand&&res.dragged(){self.pan+=ctx.input(|i|i.pointer.delta());}
@@ -329,6 +347,9 @@ fn icon(p:&egui::Painter,r:Rect,tool:Tool,c:Color32){
     }
 }
 impl eframe::App for App{
+    fn save(&mut self,storage:&mut dyn eframe::Storage){
+        eframe::set_value(storage,"stick.preferences.v1",&Preferences{accent:[self.accent.r(),self.accent.g(),self.accent.b()],cell_width:self.cell_width,zoom:self.zoom});
+    }
     fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
         self.theme(ctx);
         if self.play{
@@ -354,13 +375,18 @@ impl eframe::App for App{
             ui.label("Create a new project and discard unsaved changes?");
             ui.horizontal(|ui|{if ui.button("Discard and create").clicked(){self.new_project();self.pending_new=false;}if ui.button("Cancel").clicked(){self.pending_new=false;}});
         });}
-        if ctx.input(|i|i.viewport().close_requested())&&self.dirty{
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.status="Save your project before closing.".into();
+        if ctx.input(|i|i.viewport().close_requested())&&self.dirty&&!self.allow_close{
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);self.pending_close=true;
         }
+        if self.pending_close{egui::Window::new("Close Stick Pro?").collapsible(false).show(ctx,|ui|{
+            ui.label("The project has unsaved changes.");
+            if ui.button("Save and close").clicked(){self.save();if !self.dirty{self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}}
+            if ui.button("Discard and close").clicked(){self.allow_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
+            if ui.button("Cancel").clicked(){self.pending_close=false;}
+        });}
     }
 }
 fn main()->eframe::Result<()>{
     let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([1440.,900.]).with_min_inner_size([960.,640.]),..Default::default()};
-    eframe::run_native("Stick Pro",options,Box::new(|_|Ok(Box::new(App::default()))))
+    eframe::run_native("Stick Pro",options,Box::new(|cc|Ok(Box::new(App::from_context(cc)))))
 }
