@@ -55,6 +55,11 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - The optional audio integration previously called find_package(Qt5 ... COMPONENTS Multimedia), which can overwrite the required umbrella package's found status when Multimedia is absent. Query the Multimedia module directly as OPTIONAL instead, preserving the required Qt package state; builds without Multimedia retain all editor functionality except UI sound effects.
 - The next Windows run checks the presence of each required Qt config and reports optional Multimedia availability before configuring. The root-cause hypothesis is pending confirmation by a full native configure/build.
  
+## Phase 10: native development preview packaging and runtime tests
+- Native Windows build 47526972850 succeeded at commit c5ce445ac857e8c3cd5ae6fc574fd98f6929c6f8; installed StickPro.exe (329728 bytes), SHA-256 917107b29ec955cee6e0634426ebb171a50be3e09da1cf07303e2d0421c556a8. Only build diagnostics were uploaded in that run, not the executable. Qt Multimedia was absent in the dependency distribution, so sounds are disabled in this build.
+- The updated workflow stages the native installation and runtime libraries, checks required files and relocatable Qt plugin lookup, and tests the staged bundle with the build environment removed. It checks a real BMP-to-PNG export and a responsive native GUI window, with a best-effort desktop screenshot.
+- Only after these checks pass does the workflow generate an unsigned development ZIP and SHA-256 and upload them as a temporary Actions artifact. This is not a public release or a fully verified installer; dependency licensing and packaging audit, profile isolation, sound restoration and manual drawing/tablet/animation tests remain necessary.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
@@ -64,11 +69,11 @@ ctest --test-dir build-stick-pro-ui -C Release --output-on-failure
 Requires Qt 5 or 6 Widgets and a C++17 compiler. The smoke test does not exercise Krita's actual engine or platform tablet APIs.
 
 ## Native Windows build
-Prepare the matched Krita Qt/KDE dependencies following the upstream build guide (https://docs.krita.org/en/untranslatable_pages/building_krita.html). Run `stick-pro/build-windows.ps1` with an explicit dependency prefix from a configured compiler shell. The script configures and installs a local preview; it does not publish it. Krita's KDE CI Windows build uses prebuilt artifacts and infrastructure not present on generic GitHub runners. No standalone EXE or successful engine build is claimed yet.
+Prepare the matched Krita Qt/KDE dependencies following the upstream build guide (https://docs.krita.org/en/untranslatable_pages/building_krita.html). Run `stick-pro/build-windows.ps1` with an explicit dependency prefix from a configured compiler shell. The script configures and installs a local preview; it does not publish it. Krita's KDE CI Windows build uses prebuilt artifacts and infrastructure not present on generic GitHub runners. The third native engine build succeeded; the new packaging and runtime checks are pending.
 
 ## Release blockers
 - Phase 2 introduces the separate `stickpro` Qt application identity, `stickprorc` defaults/reset target, `stickprodisplayrc` display and tablet settings, and separate usage/crash log names. Qt application-specific resource/cache paths now differ from Krita in the standalone test. Original shipped Krita resource directories, document formats and translation domain are retained. Full engine startup and a complete profile-path audit (including hardcoded plugin paths, language override and platform-specific packaging) are still required. Do not run beside a production Krita profile yet; use a disposable account or VM.
-- Full C++ build, startup, new/open/save/undo/export, animation, tablet and GPU integration need testing.
+- Full C++ build succeeded once. Startup, new/open/save/undo/export, animation, tablet and GPU runtime integration still need verification.
 - Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, custom brush audio import, non-freehand tool sounds and automatic update installation remain unimplemented.
 - Before any redistribution, retain all applicable license files/notices and provide corresponding source. Do not imply KDE endorsement.
 

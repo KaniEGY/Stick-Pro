@@ -4,7 +4,7 @@ on:
     branches: ['stick-pro/**']
     paths:
       - '.github/workflows/stick-pro-windows.yml'
-      - 'stick-pro/build-windows.ps1'
+      - 'stick-pro/*.ps1'
       - 'libs/ui/CMakeLists.txt'
       - 'CMakeLists.txt'
   workflow_dispatch:
@@ -84,6 +84,28 @@ jobs:
           Get-Item C:\sp\_install\bin\StickPro.exe
           Get-FileHash C:\sp\_install\bin\StickPro.exe
           if (-not (Test-Path C:\sp\_install\bin\krita.dll)) { throw 'Krita engine DLL missing' }
+      - name: Stage the portable Windows runtime
+        run: |
+          & ./stick-pro/package-windows.ps1 -InstallDir C:\sp\_install -CompilerBin C:\sp\llvm-mingw-20251118-ucrt-x86_64\bin -OutputDir "$env:GITHUB_WORKSPACE\preview"
+      - name: Smoke test the actual packaged engine
+        run: |
+          & ./stick-pro/smoke-windows.ps1 -Stage "$env:GITHUB_WORKSPACE\preview\StickPro-Preview" -DiagnosticDir "$env:GITHUB_WORKSPACE\native-diagnostics\runtime"
+      - name: Archive the tested development preview
+        run: |
+          $name='StickPro-v0.1.0-Windows-x64-Preview.zip'
+          & 7z a -tzip -mx=3 "$env:GITHUB_WORKSPACE\$name" "$env:GITHUB_WORKSPACE\preview\StickPro-Preview"
+          if ($LASTEXITCODE -ne 0) { throw 'Preview compression failed' }
+          $hash=(Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content "$name.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StickPro-Windows-x64-Preview
+          path: |
+            StickPro-v0.1.0-Windows-x64-Preview.zip
+            StickPro-v0.1.0-Windows-x64-Preview.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - name: Collect diagnostics on the workspace drive
         if: always()
         run: |
