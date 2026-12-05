@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "StickProUi.h"
 #include "StickProToolIcons.h"
+#include "StickProTimelineStyle.h"
+#include <QImage>
 #include "StickProProfile.h"
 #include <QStandardPaths>
 #include <QApplication>
@@ -29,6 +31,26 @@ int main(int argc, char **argv)
         check(!icon.isNull() && !icon.pixmap(32,32).isNull(),"cartoon tool icon available");
     }
     check(StickProToolIcons::iconFor(QStringLiteral("third-party-unknown")).isNull(),"unknown tool uses native fallback");
+    QImage cell(80,40,QImage::Format_ARGB32_Premultiplied);
+    cell.fill(QColor("#20232b"));
+    {
+        QPainter painter(&cell);
+        const QRect bounds(4,4,32,30);
+        StickProTimelineStyle::paintTile(&painter,bounds,QColor("#c8d0dc"),true,true);
+        StickProTimelineStyle::selectionOutline(&painter,bounds,true);
+        StickProTimelineStyle::paintTile(&painter,QRect(40,4,32,30),QColor("#c8d0dc"),false,true);
+        StickProTimelineStyle::selectionOutline(&painter,QRect(40,4,32,30),false);
+        StickProTimelineStyle::paintTile(&painter,QRect(0,0,1,1),QColor("#aabbcc"),true,true);
+        StickProTimelineStyle::selectionOutline(&painter,QRect(0,0,1,1),true);
+    }
+    int greenPixels=0;
+    for (int y=0;y<cell.height();++y) for (int x=0;x<40;++x) {
+        const QColor pixel=cell.pixelColor(x,y);
+        if (pixel.green()>180 && pixel.green()>pixel.red()+50 && pixel.green()>pixel.blue()+35) ++greenPixels;
+    }
+    check(greenPixels>15,"selection rendered as a visible green outline");
+    check(cell.pixelColor(79,39)==QColor("#20232b"),"painting stays within cells");
+    check(cell.pixelColor(56,19)==QColor("#20232b"),"blank keyframe stays hollow");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {

@@ -5,6 +5,7 @@
  */
 
 #include "KisAnimTimelineFrameDelegate.h"
+#include "../../../libs/ui/StickProTimelineStyle.h"
 
 #include <QPen>
 #include <QPainter>
@@ -25,7 +26,6 @@ KisAnimTimelineFrameDelegate::KisAnimTimelineFrameDelegate(QObject *parent)
 
     // Clone frame stripes SVG -> Pixmap..
     QImage stripesImage(":diagonal-stripe.svg", "svg");
-    stripesImage.save("/tmp/krita_stripes.svg", "svg");
     stripes = QPixmap::fromImage(stripesImage);
 }
 
@@ -84,7 +84,7 @@ void KisAnimTimelineFrameDelegate::paintSpecialKeyframeIndicator(QPainter *paint
 
     // use color label if it exists. coloring follows very similar logic to the drawBackground() function except this is a bit simpler
     QVariant colorLabel = index.data(KisAnimTimelineFramesModel::FrameColorLabelIndexRole);
-    if (colorLabel.isValid()) {
+    if (colorLabel.isValid() && colorLabel.toInt() >= 0 && colorLabel.toInt() < labelColors.size()) {
         color = labelColors.at(colorLabel.toInt());
     } else {
         color = noLabelSetColor;
@@ -146,7 +146,7 @@ void KisAnimTimelineFrameDelegate::drawBackground(QPainter *painter, const QMode
 
     // assign background color for frame depending on if the frame has a color label or not
     QVariant colorLabel = index.data(KisAnimTimelineFramesModel::FrameColorLabelIndexRole);
-    if (colorLabel.isValid()) {
+    if (colorLabel.isValid() && colorLabel.toInt() >= 0 && colorLabel.toInt() < labelColors.size()) {
         color = labelColors.at(colorLabel.toInt());
     } else {
         color = noLabelSetColor;
@@ -163,21 +163,12 @@ void KisAnimTimelineFrameDelegate::drawBackground(QPainter *painter, const QMode
     // how do we fill in a frame that has content
     // a keyframe will be totally filled in. A hold frame will have a line running through it
     if (hasContent && doesFrameExist) {
-        painter->fillRect(rc, color);
+        StickProTimelineStyle::paintTile(painter, rc, color, true, isEditable);
     }
 
     // pass of outline for empty keyframes
     if (doesFrameExist && !hasContent) {
-
-        QPen oldPen = painter->pen();
-        QBrush oldBrush(painter->brush());
-
-        painter->setPen(QPen(color, 2));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRect(rc);
-
-        painter->setBrush(oldBrush);
-        painter->setPen(oldPen);
+        StickProTimelineStyle::paintTile(painter, rc, color, false, isEditable);
     }
 
     // pass of hold frame line
@@ -260,7 +251,7 @@ void KisAnimTimelineFrameDelegate::paint(QPainter *painter,
         drawCloneGraphics(painter, option.rect);
     }
 
-    // creates a semi transparent orange rectangle in the frame that is actively selected on the active row
+    // Keep selection visible independently of the playhead and layer label color.
     if (option.showDecorationSelected &&
         (option.state & QStyle::State_Selected)) {
         painter->save();
@@ -268,10 +259,9 @@ void KisAnimTimelineFrameDelegate::paint(QPainter *painter,
         const QVariant data = index.data(KisAnimTimelineFramesModel::FrameEditableRole);
         bool isEditable = data.isValid() ? data.toBool() : true;
 
-        QColor highlightColor = KisAnimTimelineColors::instance()->selectionColor();
-        highlightColor.setAlpha(isEditable ? 128 : 64);
-        QBrush brush = highlightColor;
-        painter->fillRect(option.rect, brush);
+        QColor highlightColor("#50e982");
+        highlightColor.setAlpha(isEditable ? 35 : 18);
+        painter->fillRect(option.rect, highlightColor);
 
         painter->restore();
     }
@@ -301,5 +291,12 @@ void KisAnimTimelineFrameDelegate::paint(QPainter *painter,
 
             painter->restore();
         }
+    }
+    // Draw after the outside-clip shading, while leaving the orange playhead
+    // and special key indicators in the original rendering path.
+    if (option.state & QStyle::State_Selected) {
+        const QVariant editable=index.data(KisAnimTimelineFramesModel::FrameEditableRole);
+        StickProTimelineStyle::selectionOutline(painter, option.rect,
+                                               !editable.isValid() || editable.toBool());
     }
 }

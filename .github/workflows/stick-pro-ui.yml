@@ -8,6 +8,10 @@ on:
     paths:
       - 'libs/ui/StickProUi.h'
       - 'libs/ui/StickProToolIcons.h'
+      - 'libs/ui/StickProTimelineStyle.h'
+      - 'plugins/dockers/animation/KisAnimTimelineFrameDelegate.cpp'
+      - 'plugins/dockers/animation/KisAnimTimelineFramesView.cpp'
+      - 'plugins/dockers/layerdocker/NodeDelegate.cpp'
       - 'libs/global/StickProProfile.h'
       - 'libs/ui/toolbox/**'
       - 'stick-pro/tests/**'
@@ -17,6 +21,10 @@ on:
     paths:
       - 'libs/ui/StickProUi.h'
       - 'libs/ui/StickProToolIcons.h'
+      - 'libs/ui/StickProTimelineStyle.h'
+      - 'plugins/dockers/animation/KisAnimTimelineFrameDelegate.cpp'
+      - 'plugins/dockers/animation/KisAnimTimelineFramesView.cpp'
+      - 'plugins/dockers/layerdocker/NodeDelegate.cpp'
       - 'libs/global/StickProProfile.h'
       - 'libs/ui/toolbox/**'
       - 'stick-pro/tests/**'
