@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #pragma once
 
+#include <QAction>
 #include <QDockWidget>
+#include <QList>
+#include <QToolButton>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -119,6 +122,33 @@ inline void applyMode(QMainWindow *window, bool animation)
             button->setChecked(button->objectName() == (animation ? QStringLiteral("stickProAnimate") : QStringLiteral("stickProDraw")));
         }
     }
+}
+// Reuse the exact Krita actions. Their shortcuts, enabled state, undo stack
+// and document prompts remain under the engine's control.
+inline void installDocumentActions(QMainWindow *window, const QList<QAction *> &actions)
+{
+    if (!window) return;
+    auto *bar = window->findChild<QToolBar *>(QStringLiteral("stickProModeToolbar"));
+    if (!bar || bar->property("stickProDocumentActionsInstalled").toBool()) return;
+    bool added = false;
+    for (auto *action : actions) {
+        if (!action) continue;
+        if (!added) bar->addSeparator();
+        auto *button = new QToolButton(bar);
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setIconSize(QSize(22, 22));
+        button->setMinimumSize(38, 38);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setStyleSheet(QStringLiteral(
+            "QToolButton {background:#343946;border:2px solid #495164;border-radius:8px;padding:4px;}"
+            "QToolButton:hover:enabled {border-color:#ffd348;background:#414b60;}"
+            "QToolButton:pressed:enabled {background:#24678c;}"
+            "QToolButton:disabled {background:#2c3039;border-color:#363b45;}"));
+        bar->addWidget(button);
+        added = true;
+    }
+    if (added) bar->setProperty("stickProDocumentActionsInstalled", true);
 }
 inline void installModeToolbar(QMainWindow *window)
 {

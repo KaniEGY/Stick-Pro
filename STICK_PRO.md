@@ -9,6 +9,10 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Display name and separate single-instance IPC key. Krita's upstream update notifications are disabled by default in fresh builds and automatic news checks are suppressed on startup.
 - Standalone Qt Widgets smoke test: no full Krita build required to test layout logic.
 
+## Phase 2: workspace controls and profile isolation
+- Native document controls forward the original New/Open/Save/Undo/Redo actions, including their enabled state; no duplicate document logic. Rounded tool buttons match the launcher palette.
+- Tests now check isolated Qt resource/cache paths, action forwarding, disabled state and duplicate toolbar prevention.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
@@ -21,7 +25,7 @@ Requires Qt 5 or 6 Widgets and a C++17 compiler. The smoke test does not exercis
 Prepare the matched Krita Qt/KDE dependencies following the upstream build guide (https://docs.krita.org/en/untranslatable_pages/building_krita.html). Run `stick-pro/build-windows.ps1` with an explicit dependency prefix from a configured compiler shell. The script configures and installs a local preview; it does not publish it. Krita's KDE CI Windows build uses prebuilt artifacts and infrastructure not present on generic GitHub runners. No standalone EXE or successful engine build is claimed yet.
 
 ## Release blockers
-- Profile/configuration/resource/installer identities are still largely inherited from Krita. Do not run beside a production Krita profile; use a disposable account or VM.
+- Phase 2 introduces the separate `stickpro` Qt application identity, `stickprorc` defaults/reset target, `stickprodisplayrc` display and tablet settings, and separate usage/crash log names. Qt application-specific resource/cache paths now differ from Krita in the standalone test. Original shipped Krita resource directories, document formats and translation domain are retained. Full engine startup and a complete profile-path audit (including hardcoded plugin paths, language override and platform-specific packaging) are still required. Do not run beside a production Krita profile yet; use a disposable account or VM.
 - Full C++ build, startup, new/open/save/undo/export, animation, tablet and GPU integration need testing.
 - Cartoon styling currently covers the new launcher, mode bar and selected dock titles; existing Krita tool icons and dialogs are preserved. Additional layouts, artist system, sound effects and separate updater are not implemented.
 - Before any redistribution, retain all applicable license files/notices and provide corresponding source. Do not imply KDE endorsement.

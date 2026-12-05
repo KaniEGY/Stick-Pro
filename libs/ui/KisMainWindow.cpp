@@ -694,6 +694,13 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     }
 
     StickProUi::installModeToolbar(this);
+    StickProUi::installDocumentActions(this, {
+        actionCollection()->action(QStringLiteral("file_new")),
+        actionCollection()->action(QStringLiteral("file_open")),
+        actionCollection()->action(QStringLiteral("file_save")),
+        actionCollection()->action(QStringLiteral("edit_undo")),
+        actionCollection()->action(QStringLiteral("edit_redo"))
+    });
     this->winId(); // Ensures the native window has been created.
 
 #ifdef Q_OS_ANDROID

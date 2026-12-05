@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "StickProUi.h"
+#include "StickProProfile.h"
+#include <QStandardPaths>
 #include <QApplication>
 #include <QWidget>
 #include <cstdlib>
@@ -11,6 +13,15 @@ static void check(bool ok, const char *message)
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QString());
+    QCoreApplication::setApplicationName(QStringLiteral("krita"));
+    const QString upstreamResources=QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString upstreamCache=QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    StickProProfile::initializeIdentity();
+    check(QCoreApplication::applicationName() == QStringLiteral("stickpro"), "separate application identity");
+    check(upstreamResources != QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), "separate resource directory");
+    check(upstreamCache != QStandardPaths::writableLocation(QStandardPaths::CacheLocation), "separate cache directory");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {
@@ -33,6 +44,24 @@ int main(int argc, char **argv)
     auto *draw = bar->findChild<QPushButton *>(QStringLiteral("stickProDraw"));
     auto *animate = bar->findChild<QPushButton *>(QStringLiteral("stickProAnimate"));
     check(draw && animate, "mode controls missing");
+    QAction save(QStringLiteral("Save"), &window);
+    int saves=0;
+    QObject::connect(&save, &QAction::triggered, &window, [&] { ++saves; });
+    StickProUi::installDocumentActions(&window, {nullptr, &save});
+    StickProUi::installDocumentActions(&window, {&save});
+    auto actionButtons=bar->findChildren<QToolButton *>();
+    QToolButton *saveButton=nullptr;
+    int saveButtons=0;
+    for (auto *button : actionButtons) {
+        if (button->defaultAction()==&save) {saveButton=button; ++saveButtons;}
+    }
+    check(saveButtons==1 && saveButton, "exactly one document action button");
+    saveButton->click();
+    check(saves==1, "document action forwarded exactly once");
+    save.setEnabled(false);
+    check(!saveButton->isEnabled(), "native action disabled state mirrored");
+    saveButton->click();
+    check(saves==1, "disabled action cannot trigger");
     window.show();
     app.processEvents();
     animate->click();
