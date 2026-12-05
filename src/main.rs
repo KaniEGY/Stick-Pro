@@ -508,12 +508,15 @@ impl eframe::App for App{
             if elapsed>=interval{let steps=(elapsed.as_secs_f64()/interval.as_secs_f64()).floor() as u32;self.time=(self.time+steps%self.p.length)%self.p.length;self.last_tick=Instant::now();}
             ctx.request_repaint_after(interval);
         }
+        if !self.pending_new&&!self.pending_close&&!self.settings&&!self.project_settings_open&&ctx.input(|i|i.key_pressed(egui::Key::Escape)){
+            let mut cancelled=false;
+            if self.draft.take().is_some(){cancelled=true;}
+            if let Some(old)=self.erase_before.take(){self.p=old;self.normalize();cancelled=true;}
+            if self.drag.take().is_some(){self.drag_shift=0;cancelled=true;}
+            if let Some(job)=&self.export_job{job.cancel.store(true,Ordering::Relaxed);cancelled=true;}
+            if cancelled{self.stroke_end=None;self.status="Current operation cancelled".into();}
+        }
         if !ctx.wants_keyboard_input()&&!self.pending_new&&!self.pending_close&&!self.settings&&!self.project_settings_open&&self.draft.is_none()&&self.erase_before.is_none(){
-            if ctx.input(|i|i.key_pressed(egui::Key::Escape)){
-                self.draft=None;
-                if let Some(old)=self.erase_before.take(){self.p=old;self.normalize();}
-                self.stroke_end=None;self.drag=None;self.drag_shift=0;self.status="Current operation cancelled".into();
-            }
             if ctx.input(|i|i.key_pressed(egui::Key::Delete)){self.delete_keys();}
             if ctx.input(|i|i.key_pressed(egui::Key::B)){self.tool=Tool::Pen;}
             if ctx.input(|i|i.key_pressed(egui::Key::M)){self.tool=Tool::Marker;}
