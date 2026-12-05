@@ -25,7 +25,7 @@ where F:FnMut(u32)->bool{
 }
 #[cfg(test)]
 mod tests{
- use super::*;use crate::model::Project;use std::sync::atomic::AtomicBool;
+ use super::*;
  #[test]fn exports_all_frames_and_never_overwrites(){
   let dir=tempfile::tempdir().unwrap();let mut p=Project::default();p.width=16;p.height=16;p.length=3;
   let cancel=AtomicBool::new(false);let mut progress=Vec::new();
