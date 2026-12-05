@@ -18,6 +18,9 @@
 #include <QProgressBar>
 #include <QPointer>
 #include <QSlider>
+#include <QScrollArea>
+#include <QScreen>
+#include <QGuiApplication>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -129,7 +132,13 @@ public:
         QScopedValueRollback<bool> guard(dialogOpen,true);
         QDialog dialog(parent);
         dialog.setWindowTitle(StickProUi::label("Artist system","نظام الفنان"));
-        auto *layout=new QVBoxLayout(&dialog);
+        auto *outer=new QVBoxLayout(&dialog);
+        auto *scroll=new QScrollArea(&dialog);
+        scroll->setWidgetResizable(true);
+        auto *body=new QWidget(scroll);
+        scroll->setWidget(body);
+        outer->addWidget(scroll,1);
+        auto *layout=new QVBoxLayout(body);
         auto *title=new QLabel(StickProUi::label("STICK PRO — ARTIST","STICK PRO — الفنان"),&dialog);
         title->setStyleSheet(QStringLiteral("font-size:20px;font-weight:700;color:#1688c3;"));
         layout->addWidget(title);
@@ -210,7 +219,7 @@ public:
         if(!available())layout->addWidget(new QLabel(StickProUi::label("Audio is unavailable in this build.","الصوت غير متاح في هذا البناء."),&dialog));
         auto *hint=new QLabel(StickProUi::label("Local profile. Earn 10 XP per successful save, at most once per minute per session.","ملف محلي. 10 نقاط عند نجاح الحفظ، مرة واحدة في الدقيقة على الأكثر أثناء الجلسة."),&dialog);
         hint->setWordWrap(true);layout->addWidget(hint);
-        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel,&dialog);layout->addWidget(buttons);
+        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel,&dialog);outer->addWidget(buttons);
         QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
         QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{
             draft.name=name->text().trimmed();
@@ -235,6 +244,9 @@ public:
             }
             profile=draft;dialog.accept();
         });
+        const auto *screen=parent?parent->screen():QGuiApplication::primaryScreen();
+        const QSize usable=screen?screen->availableGeometry().size():QSize(800,600);
+        dialog.resize(qMin(520,qMax(280,usable.width()-40)),qMin(720,qMax(240,usable.height()-80)));
         dialog.exec();
     }
 private:
