@@ -45,6 +45,11 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - GitHub Actions native Windows build attempts official KDE dependency setup with the documented LLVM-MinGW toolchain (archive SHA-256 verified). It records the dependency repository revisions and logs, then configures/builds/installs the entire engine. This first run is experimental: dependency availability, ABI matching, compiler errors, packaging and runtime checks remain unverified.
 - Do not distribute the raw build or use the upstream Krita installer for Stick Pro. No installer, portable archive, code signing, or automatic installation has been implemented.
 
+## Phase 8: native build diagnostics
+- First Windows CI attempt 47525386643 fetched the verified toolchain and KDE dependencies successfully, but the native CMake/build command failed. Its output was redirected to a file; artifact upload failed because the input paths were on two different Windows drives. The exact engine/configuration error could not be recovered from that attempt.
+- Separate configure, compile and install diagnostics now appear directly in the job log and are saved under a single workspace directory for artifact upload. Specify LLVM-MinGW clang/clang++ and the Windows GNU target explicitly instead of leaving compiler selection to CMake.
+- This is a retry and diagnosis improvement, not a claim that the underlying CMake error is solved. No usable executable exists yet.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
