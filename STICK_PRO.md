@@ -33,6 +33,12 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Original short PCM chimes for workspace switches, document actions and successful saves. Optional Qt Multimedia backend, off by default, with event toggles, volume and preview. No new drawing/brush audio hooks yet; no custom audio import yet.
 - Standalone tests cover repeated atomic saves, invalid avatar rejection, XP/ranks, PCM format and duplicate controls. Real engine integration and audio-device playback are not tested.
  
+## Phase 6: brush and eraser audio
+- Connect sound to the native freehand tool only after layer paintability checks, and rate-limit drawing effects to one event per 130 ms. The original paint path and Undo behavior are unchanged.
+- Three synthesized scratch styles and a distinct eraser sound. Individual mute, style and volume for the active named brush preset (up to 1024 entries), and independent eraser controls. Duplicate preset names share settings. Select a brush before opening Artist settings to configure it.
+- No custom WAV import, non-freehand tool sounds, or real audio-device verification yet. Qt Multimedia remains optional. Prevent multiple simultaneous artist settings dialogs.
+- Unit checks cover independent preference persistence and distinct PCM buffers, not actual engine stroke or playback integration.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
@@ -47,7 +53,7 @@ Prepare the matched Krita Qt/KDE dependencies following the upstream build guide
 ## Release blockers
 - Phase 2 introduces the separate `stickpro` Qt application identity, `stickprorc` defaults/reset target, `stickprodisplayrc` display and tablet settings, and separate usage/crash log names. Qt application-specific resource/cache paths now differ from Krita in the standalone test. Original shipped Krita resource directories, document formats and translation domain are retained. Full engine startup and a complete profile-path audit (including hardcoded plugin paths, language override and platform-specific packaging) are still required. Do not run beside a production Krita profile yet; use a disposable account or VM.
 - Full C++ build, startup, new/open/save/undo/export, animation, tablet and GPU integration need testing.
-- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, per-brush sound effects and separate updater remain unimplemented.
+- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, custom brush audio import, non-freehand tool sounds and separate updater remain unimplemented.
 - Before any redistribution, retain all applicable license files/notices and provide corresponding source. Do not imply KDE endorsement.
 
 Upstream: https://invent.kde.org/graphics/krita | https://github.com/KDE/krita

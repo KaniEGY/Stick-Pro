@@ -4,6 +4,9 @@
 #include "StickProUi.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QScopedValueRollback>
+#include <functional>
 #include <QDataStream>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -24,12 +27,18 @@
 #endif
 
 namespace StickProArtistUi {
-enum class Event { Mode, Document, Save };
+enum class Event { Mode, Document, Save, Pencil, Marker, Soft, Eraser, Count };
+inline Event brushEvent(int style) {
+    return style==1?Event::Marker:style==2?Event::Soft:Event::Pencil;
+}
+inline bool isDrawingEvent(Event event) {
+    return event==Event::Pencil || event==Event::Marker || event==Event::Soft || event==Event::Eraser;
+}
 inline QByteArray toneWav(Event event)
 {
     // Original short, quiet UI chimes; PCM16 mono, no external media.
     constexpr int rate=22050;
-    const int samples=event==Event::Save?3300:1800;
+    const int samples=event==Event::Save?3300:isDrawingEvent(event)?2400:1800;
     QByteArray data;
     QDataStream s(&data,QIODevice::WriteOnly);s.setByteOrder(QDataStream::LittleEndian);
     s.writeRawData("RIFF",4);s<<quint32(36+samples*2);
@@ -37,11 +46,22 @@ inline QByteArray toneWav(Event event)
         <<quint32(rate)<<quint32(rate*2)<<quint16(2)<<quint16(16);
     s.writeRawData("data",4);s<<quint32(samples*2);
     const double base=event==Event::Mode?520.0:event==Event::Document?390.0:660.0;
+    quint32 noiseState=123456789u;
+    double smoothNoise=0.0;
     for(int i=0;i<samples;++i) {
         const double t=double(i)/rate, x=double(i)/samples;
         const double env=qMin(1.0,x*18.0)*(1.0-x)*(1.0-x);
         const double f=base*(event==Event::Save && x>0.48?1.5:1.0);
-        const double wave=std::sin(6.283185307179586*f*t);
+        double wave=std::sin(6.283185307179586*f*t);
+        if(isDrawingEvent(event)) {
+            noiseState=noiseState*1664525u+1013904223u;
+            const double noise=double(noiseState>>16)/32767.5-1.0;
+            const double smoothing=event==Event::Pencil?0.70:event==Event::Marker?0.30:event==Event::Eraser?0.13:0.07;
+            smoothNoise+=smoothing*(noise-smoothNoise);
+            wave=event==Event::Pencil?0.8*noise+0.2*smoothNoise:
+                 event==Event::Marker?0.35*noise+0.65*smoothNoise:
+                 event==Event::Eraser?0.1*noise+0.9*smoothNoise:smoothNoise;
+        }
         s<<qint16(3500.0*env*wave);
     }
     return data;
@@ -59,12 +79,14 @@ public:
         return false;
 #endif
     }
-    void play(Event event,bool preview=false,int previewVolume=45) {
+    void play(Event event,bool preview=false,int previewVolume=45,int drawingVolume=100) {
 #ifdef STICKPRO_HAS_MULTIMEDIA
-        const bool enabled=event==Event::Mode?profile.modeSound:event==Event::Document?profile.documentSound:profile.saveSound;
+        const bool enabled=event==Event::Mode?profile.modeSound:event==Event::Document?profile.documentSound:
+            event==Event::Save?profile.saveSound:event==Event::Eraser?profile.eraserSound:profile.drawingSound;
         if(!preview && (!profile.soundEnabled || !enabled))return;
         if(!soundsDir.isValid())return;
         const int n=int(event);
+        if(n<0 || n>=int(Event::Count))return;
         if(!effects[n]){
             const QString filePath=QDir(soundsDir.path()).filePath(QString::number(n)+QStringLiteral(".wav"));
             QFile file(filePath);
@@ -77,11 +99,22 @@ public:
             effects[n]=sound;
         }
         auto *sound=effects[n];
-        sound->setVolume(qBound(0,preview?previewVolume:profile.volume,100)/100.0);
+        if(!preview && isDrawingEvent(event) && sound->isPlaying())return;
+        sound->setVolume(qBound(0,preview?previewVolume:profile.volume,100)/100.0 *
+                         qBound(0,drawingVolume,100)/100.0);
         sound->play();
 #else
-        Q_UNUSED(event);Q_UNUSED(preview);Q_UNUSED(previewVolume);
+        Q_UNUSED(event);Q_UNUSED(preview);Q_UNUSED(previewVolume);Q_UNUSED(drawingVolume);
 #endif
+    }
+    void drawingActivity(const QString &preset,bool eraser) {
+        if(!available() || !profile.soundEnabled || (eraser?!profile.eraserSound:!profile.drawingSound))return;
+        const qint64 now=clock.elapsed();
+        if(lastDrawing>=0 && now-lastDrawing<130)return;
+        lastDrawing=now;
+        if(eraser){play(Event::Eraser,false,45,profile.eraserVolume);return;}
+        const auto option=StickProArtist::brushSound(profile,preset);
+        if(option.enabled)play(brushEvent(option.style),false,45,option.volume);
     }
     void successfulSave() {
         play(Event::Save);
@@ -91,7 +124,9 @@ public:
         auto next=profile;next.xp=qMin(StickProArtist::MaxXp,next.xp+10);
         if(StickProArtist::save(path,next)){profile=next;lastReward=now;}
     }
-    void showDialog(QWidget *parent) {
+    void showDialog(QWidget *parent,const QString &preset=QString()) {
+        if(dialogOpen)return;
+        QScopedValueRollback<bool> guard(dialogOpen,true);
         QDialog dialog(parent);
         dialog.setWindowTitle(StickProUi::label("Artist system","نظام الفنان"));
         auto *layout=new QVBoxLayout(&dialog);
@@ -146,6 +181,31 @@ public:
         auto *preview=new QPushButton(StickProUi::label("Preview sound","تجربة الصوت"),&dialog);preview->setEnabled(available());
         QObject::connect(preview,&QPushButton::clicked,&dialog,[&]{play(Event::Save,true,volume->value());});
         form->addRow(preview);
+        auto *drawing=new QCheckBox(&dialog);drawing->setChecked(draft.drawingSound);drawing->setEnabled(available());
+        form->addRow(StickProUi::label("Drawing sounds","أصوات الرسم"),drawing);
+        auto *eraser=new QCheckBox(&dialog);eraser->setChecked(draft.eraserSound);eraser->setEnabled(available());
+        form->addRow(StickProUi::label("Eraser sound","صوت الممحاة"),eraser);
+        auto *eraserVolume=new QSlider(Qt::Horizontal,&dialog);eraserVolume->setRange(0,100);eraserVolume->setValue(draft.eraserVolume);eraserVolume->setEnabled(available());
+        form->addRow(StickProUi::label("Eraser volume","مستوى الممحاة"),eraserVolume);
+        const auto option=StickProArtist::brushSound(draft,preset);
+        auto *brushEnabled=new QCheckBox(&dialog);brushEnabled->setChecked(option.enabled);
+        auto *brushVolume=new QSlider(Qt::Horizontal,&dialog);brushVolume->setRange(0,100);brushVolume->setValue(option.volume);
+        auto *brushStyle=new QComboBox(&dialog);
+        brushStyle->addItem(StickProUi::label("Pencil","قلم رصاص"));
+        brushStyle->addItem(StickProUi::label("Marker","ماركر"));
+        brushStyle->addItem(StickProUi::label("Soft","ناعم"));
+        brushStyle->setCurrentIndex(option.style);
+        auto *brushPreview=new QPushButton(StickProUi::label("Preview brush","تجربة صوت الفرشة"),&dialog);
+        const bool canEditBrush=available() && !preset.isEmpty();
+        brushEnabled->setEnabled(canEditBrush);brushVolume->setEnabled(canEditBrush);brushStyle->setEnabled(canEditBrush);brushPreview->setEnabled(canEditBrush);
+        auto *presetLabel=new QLabel(preset.isEmpty()?StickProUi::label("Select a brush in a document first","اختار فرشة داخل مشروع الأول"):preset.left(120),&dialog);
+        presetLabel->setTextFormat(Qt::PlainText);presetLabel->setWordWrap(true);
+        form->addRow(StickProUi::label("Current brush","الفرشة الحالية"),presetLabel);
+        form->addRow(StickProUi::label("Brush sound","صوت الفرشة"),brushEnabled);
+        form->addRow(StickProUi::label("Brush volume","مستوى الفرشة"),brushVolume);
+        form->addRow(StickProUi::label("Sound style","نوع الصوت"),brushStyle);
+        form->addRow(brushPreview);
+        QObject::connect(brushPreview,&QPushButton::clicked,&dialog,[&]{play(brushEvent(brushStyle->currentIndex()),true,volume->value(),brushVolume->value());});
         layout->addLayout(form);
         if(!available())layout->addWidget(new QLabel(StickProUi::label("Audio is unavailable in this build.","الصوت غير متاح في هذا البناء."),&dialog));
         auto *hint=new QLabel(StickProUi::label("Local profile. Earn 10 XP per successful save, at most once per minute per session.","ملف محلي. 10 نقاط عند نجاح الحفظ، مرة واحدة في الدقيقة على الأكثر أثناء الجلسة."),&dialog);
@@ -159,6 +219,16 @@ public:
             draft.soundEnabled=sound->isChecked();draft.modeSound=mode->isChecked();
             draft.documentSound=document->isChecked();draft.saveSound=save->isChecked();
             draft.volume=volume->value();
+            draft.drawingSound=drawing->isChecked();draft.eraserSound=eraser->isChecked();
+            draft.eraserVolume=eraserVolume->value();
+            if(canEditBrush){
+                const QString key=StickProArtist::brushKey(preset);
+                if(!draft.brushes.contains(key) && draft.brushes.size()>=StickProArtist::MaxBrushOptions){
+                    QMessageBox::warning(&dialog,StickProUi::label("Brush limit","حد الفرش"),StickProUi::label("The sound preset limit has been reached.","تم الوصول للحد الأقصى لإعدادات أصوات الفرش."));
+                    return;
+                }
+                draft.brushes.insert(key,{brushEnabled->isChecked(),brushVolume->value(),brushStyle->currentIndex()});
+            }
             if(!StickProArtist::save(path,draft)){
                 QMessageBox::warning(&dialog,StickProUi::label("Save failed","تعذر الحفظ"),StickProUi::label("Your previous profile was kept.","تم الاحتفاظ بالملف الشخصي السابق."));
                 return;
@@ -172,9 +242,11 @@ private:
     StickProArtist::Profile profile;
     QElapsedTimer clock;
     qint64 lastReward=-1;
+    qint64 lastDrawing=-1;
+    bool dialogOpen=false;
 #ifdef STICKPRO_HAS_MULTIMEDIA
     QTemporaryDir soundsDir;
-    QSoundEffect *effects[3]={nullptr,nullptr,nullptr};
+    QSoundEffect *effects[int(Event::Count)]={};
 #endif
 };
 inline Controller *controller()
@@ -184,7 +256,7 @@ inline Controller *controller()
     if(!instance)instance=new Controller(qApp);
     return instance.data();
 }
-inline void install(QMainWindow *window,const QList<QAction *> &actions)
+inline void install(QMainWindow *window,const QList<QAction *> &actions,const std::function<QString()> &currentBrush={})
 {
     if(!window)return;
     auto *bar=window->findChild<QToolBar *>(QStringLiteral("stickProModeToolbar"));
@@ -194,7 +266,7 @@ inline void install(QMainWindow *window,const QList<QAction *> &actions)
     button->setObjectName(QStringLiteral("stickProArtist"));
     button->setStyleSheet(StickProUi::buttonStyle());button->setMinimumHeight(38);
     bar->addSeparator();bar->addWidget(button);
-    QObject::connect(button,&QPushButton::clicked,window,[window]{controller()->showDialog(window);});
+    QObject::connect(button,&QPushButton::clicked,window,[window,currentBrush]{controller()->showDialog(window,currentBrush?currentBrush():QString());});
     for(const char *id:{"stickProDraw","stickProAnimate"}){
         if(auto *mode=bar->findChild<QPushButton *>(QString::fromLatin1(id)))
             QObject::connect(mode,&QPushButton::clicked,window,[]{controller()->play(Event::Mode);});

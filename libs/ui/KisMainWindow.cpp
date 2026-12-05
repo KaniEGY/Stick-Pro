@@ -118,6 +118,7 @@
 #include "kis_canvas2.h"
 #include "kis_canvas_controller.h"
 #include "kis_canvas_resource_provider.h"
+#include <brushengine/kis_paintop_preset.h>
 #include "kis_clipboard.h"
 #include "kis_config.h"
 #include "kis_config_notifier.h"
@@ -708,6 +709,10 @@ KisMainWindow::KisMainWindow(QUuid uuid)
         actionCollection()->action(QStringLiteral("file_open")),
         actionCollection()->action(QStringLiteral("edit_undo")),
         actionCollection()->action(QStringLiteral("edit_redo"))
+    }, [this]() -> QString {
+        if(!activeView() || !viewManager() || !viewManager()->canvasResourceProvider())return {};
+        const auto preset=viewManager()->canvasResourceProvider()->currentPreset();
+        return preset ? preset->name() : QString();
     });
     connect(this, &KisMainWindow::documentSaved, this, [] {
         StickProArtistUi::controller()->successfulSave();

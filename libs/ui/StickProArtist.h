@@ -8,6 +8,8 @@
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
+#include <QCryptographicHash>
 #include <QSaveFile>
 #include <QString>
 #include <QtGlobal>
@@ -15,6 +17,16 @@
 namespace StickProArtist {
 constexpr int MaxXp=1000000000;
 constexpr qint64 MaxProfileBytes=1024*1024;
+constexpr int MaxBrushOptions=1024;
+struct BrushSound {
+    bool enabled=true;
+    int volume=60;
+    int style=0; // pencil, marker, soft
+};
+inline QString brushKey(const QString &name) {
+    if(name.isEmpty())return {};
+    return QString::fromLatin1(QCryptographicHash::hash(name.toUtf8(),QCryptographicHash::Sha256).toHex());
+}
 struct Profile {
     QString name=QStringLiteral("Shadow Artist");
     QByteArray avatarPng;
@@ -24,7 +36,14 @@ struct Profile {
     bool documentSound=true;
     bool saveSound=true;
     int volume=45;
+    bool drawingSound=true;
+    bool eraserSound=true;
+    int eraserVolume=60;
+    QMap<QString,BrushSound> brushes;
 };
+inline BrushSound brushSound(const Profile &p,const QString &name) {
+    return p.brushes.value(brushKey(name));
+}
 inline int requiredXp(int level)
 {
     if (level<=0) return 100;
@@ -92,6 +111,19 @@ inline bool save(const QString &path,const Profile &p)
     obj.insert(QStringLiteral("documentSound"),p.documentSound);
     obj.insert(QStringLiteral("saveSound"),p.saveSound);
     obj.insert(QStringLiteral("volume"),qBound(0,p.volume,100));
+    obj.insert(QStringLiteral("drawingSound"),p.drawingSound);
+    obj.insert(QStringLiteral("eraserSound"),p.eraserSound);
+    obj.insert(QStringLiteral("eraserVolume"),qBound(0,p.eraserVolume,100));
+    QJsonObject brushes;
+    for(auto it=p.brushes.cbegin();it!=p.brushes.cend() && brushes.size()<MaxBrushOptions;++it) {
+        if(it.key().size()!=64)continue;
+        QJsonObject b;
+        b.insert(QStringLiteral("enabled"),it.value().enabled);
+        b.insert(QStringLiteral("volume"),qBound(0,it.value().volume,100));
+        b.insert(QStringLiteral("style"),qBound(0,it.value().style,2));
+        brushes.insert(it.key(),b);
+    }
+    obj.insert(QStringLiteral("brushes"),brushes);
     const QByteArray bytes=QJsonDocument(obj).toJson(QJsonDocument::Compact);
     if(bytes.size()>MaxProfileBytes)return false;
     QSaveFile file(path);
@@ -123,6 +155,19 @@ inline Profile load(const QString &path)
     p.documentSound=obj.value(QStringLiteral("documentSound")).toBool(true);
     p.saveSound=obj.value(QStringLiteral("saveSound")).toBool(true);
     p.volume=qBound(0,obj.value(QStringLiteral("volume")).toInt(45),100);
+    p.drawingSound=obj.value(QStringLiteral("drawingSound")).toBool(true);
+    p.eraserSound=obj.value(QStringLiteral("eraserSound")).toBool(true);
+    p.eraserVolume=qBound(0,obj.value(QStringLiteral("eraserVolume")).toInt(60),100);
+    const auto brushes=obj.value(QStringLiteral("brushes")).toObject();
+    for(auto it=brushes.constBegin();it!=brushes.constEnd() && p.brushes.size()<MaxBrushOptions;++it) {
+        if(it.key().size()!=64 || !it.value().isObject())continue;
+        const auto b=it.value().toObject();
+        BrushSound option;
+        option.enabled=b.value(QStringLiteral("enabled")).toBool(true);
+        option.volume=qBound(0,b.value(QStringLiteral("volume")).toInt(60),100);
+        option.style=qBound(0,b.value(QStringLiteral("style")).toInt(),2);
+        p.brushes.insert(it.key(),option);
+    }
     return p;
 }
 }

@@ -61,11 +61,18 @@ int main(int argc, char **argv)
     check(avatar.save(avatarPath,"PNG"),"avatar fixture");
     StickProArtist::Profile artist;
     artist.name=QStringLiteral("Test Artist");artist.xp=250;
+    artist.brushes.insert(StickProArtist::brushKey(QStringLiteral("Pencil A")),{false,23,2});
+    artist.brushes.insert(StickProArtist::brushKey(QStringLiteral("Marker B")),{true,81,1});
+    artist.eraserSound=false;artist.eraserVolume=32;
     artist.avatarPng=StickProArtist::loadAvatar(avatarPath);
     check(!artist.avatarPng.isEmpty(),"bounded avatar import");
     for(int i=0;i<5;++i)check(StickProArtist::save(artistPath,artist),"atomic repeated profile save");
     const auto loaded=StickProArtist::load(artistPath);
     check(loaded.name==artist.name && loaded.xp==250 && !loaded.avatarPng.isEmpty(),"profile round trip");
+    check(!StickProArtist::brushSound(loaded,QStringLiteral("Pencil A")).enabled && StickProArtist::brushSound(loaded,QStringLiteral("Pencil A")).volume==23,"independent first brush setting");
+    check(StickProArtist::brushSound(loaded,QStringLiteral("Marker B")).style==1 && StickProArtist::brushSound(loaded,QStringLiteral("Marker B")).volume==81,"independent second brush setting");
+    check(StickProArtist::brushSound(loaded,QStringLiteral("Unknown")).enabled,"unconfigured brush default");
+    check(!loaded.eraserSound && loaded.eraserVolume==32,"eraser preferences persisted");
     check(StickProArtist::progress(250).level==2 && StickProArtist::progress(250).current==0,"original XP curve");
     check(StickProArtist::rank(36)==QStringLiteral("S"),"rank curve");
     check(StickProArtist::progress(StickProArtist::MaxXp).level>36,"bounded XP calculation");
@@ -77,6 +84,8 @@ int main(int argc, char **argv)
     const auto wav=StickProArtistUi::toneWav(StickProArtistUi::Event::Save);
     check(wav.startsWith("RIFF") && wav.mid(8,4)=="WAVE" && wav.size()==44+6600,"bounded original PCM sound");
     check(wav!=StickProArtistUi::toneWav(StickProArtistUi::Event::Mode),"distinct sounds");
+    check(StickProArtistUi::toneWav(StickProArtistUi::Event::Pencil)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Marker),"distinct drawing sounds");
+    check(StickProArtistUi::toneWav(StickProArtistUi::Event::Eraser)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Soft),"distinct eraser sound");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {
