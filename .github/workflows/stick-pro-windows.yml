@@ -1,0 +1,72 @@
+name: Stick Pro native Windows build
+on:
+  push:
+    branches: ['stick-pro/**']
+    paths: ['.github/workflows/stick-pro-windows.yml', 'stick-pro/build-windows.ps1']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stick-pro-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare official compatible LLVM-MinGW toolchain
+        run: |
+          New-Item -ItemType Directory -Force C:\sp | Out-Null
+          $zip='C:\sp\llvm.zip'
+          Invoke-WebRequest 'https://github.com/mstorsjo/llvm-mingw/releases/download/20251118/llvm-mingw-20251118-ucrt-x86_64.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd14a2022c095b83404b64a249406478d852821d31beaa32abe31c932832b3538') { throw 'Toolchain hash mismatch' }
+          Expand-Archive $zip C:\sp
+          Remove-Item $zip
+      - name: Fetch KDE dependency environment (Qt5)
+        run: |
+          Set-Location C:\sp
+          git clone --depth=1 --branch master https://invent.kde.org/packaging/krita-deps-management.git
+          if ($LASTEXITCODE -ne 0) { throw 'KDE dependency clone failed' }
+          git clone --depth=1 https://invent.kde.org/packaging/krita-ci-utilities.git krita-deps-management/ci-utilities
+          if ($LASTEXITCODE -ne 0) { throw 'KDE CI utilities clone failed' }
+          git -C krita-deps-management rev-parse HEAD | Out-File "$env:GITHUB_WORKSPACE/dependency-revisions.log"
+          git -C krita-deps-management/ci-utilities rev-parse HEAD | Out-File "$env:GITHUB_WORKSPACE/dependency-revisions.log" -Append
+          python -m venv PythonEnv
+          if ($LASTEXITCODE -ne 0) { throw 'Python venv failed' }
+          & .\PythonEnv\Scripts\python.exe -m pip install -r krita-deps-management/requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Python dependencies failed' }
+          $ninja=Split-Path (Get-Command ninja).Source
+          $llvm='C:\sp\llvm-mingw-20251118-ucrt-x86_64'
+          & .\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env -v C:\sp\PythonEnv -p "$llvm\bin" -p "$llvm\x86_64-w64-mingw32\bin" -p $ninja 2>&1 | Tee-Object "$env:GITHUB_WORKSPACE/dependency-setup.log"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path C:\sp\env.bat) -or -not (Test-Path C:\sp\_install)) { throw 'KDE dependency setup failed' }
+      - name: Configure and build complete native engine
+        shell: cmd
+        run: |
+          call C:\sp\env.bat
+          if errorlevel 1 exit /b 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%GITHUB_WORKSPACE%\stick-pro\build-windows.ps1" -DependencyPrefix C:\sp\_install -BuildDir C:\sp\b -InstallDir C:\sp\_install -Jobs 4 > "%GITHUB_WORKSPACE%\native-build.log" 2>&1
+          if errorlevel 1 exit /b 1
+      - name: Verify executable exists
+        run: |
+          Get-Item C:\sp\_install\bin\StickPro.exe
+          Get-FileHash C:\sp\_install\bin\StickPro.exe
+          if (-not (Test-Path C:\sp\_install\bin\krita.dll)) { throw 'Krita engine DLL missing' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-build-diagnostics
+          path: |
+            dependency-revisions.log
+            dependency-setup.log
+            native-build.log
+            C:/sp/b/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: ignore

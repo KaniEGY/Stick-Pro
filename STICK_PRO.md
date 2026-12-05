@@ -39,6 +39,12 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - No custom WAV import, non-freehand tool sounds, or real audio-device verification yet. Qt Multimedia remains optional. Prevent multiple simultaneous artist settings dialogs.
 - Unit checks cover independent preference persistence and distinct PCM buffers, not actual engine stroke or playback integration.
 
+## Phase 7: independent version and native Windows build
+- Manual update check against the Stick-Pro GitHub release API only. Stable semantic versions are compared to the local preview version 0.1.0; prereleases, malformed/oversized responses and redirects are rejected. No update is downloaded, executed or installed automatically.
+- Windows executable/console stub output names are StickPro.exe and StickPro.com; the original internal engine DLL and resource directories remain unchanged. Windows file properties identify the project separately while retaining upstream copyright.
+- GitHub Actions native Windows build attempts official KDE dependency setup with the documented LLVM-MinGW toolchain (archive SHA-256 verified). It records the dependency repository revisions and logs, then configures/builds/installs the entire engine. This first run is experimental: dependency availability, ABI matching, compiler errors, packaging and runtime checks remain unverified.
+- Do not distribute the raw build or use the upstream Krita installer for Stick Pro. No installer, portable archive, code signing, or automatic installation has been implemented.
+
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui
@@ -53,7 +59,7 @@ Prepare the matched Krita Qt/KDE dependencies following the upstream build guide
 ## Release blockers
 - Phase 2 introduces the separate `stickpro` Qt application identity, `stickprorc` defaults/reset target, `stickprodisplayrc` display and tablet settings, and separate usage/crash log names. Qt application-specific resource/cache paths now differ from Krita in the standalone test. Original shipped Krita resource directories, document formats and translation domain are retained. Full engine startup and a complete profile-path audit (including hardcoded plugin paths, language override and platform-specific packaging) are still required. Do not run beside a production Krita profile yet; use a disposable account or VM.
 - Full C++ build, startup, new/open/save/undo/export, animation, tablet and GPU integration need testing.
-- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, custom brush audio import, non-freehand tool sounds and separate updater remain unimplemented.
+- Cartoon styling now covers the launcher, mode bar, selected dock titles, thirteen tool icons and timeline/layer painting. Remaining dialogs and tools keep their original Krita UI. Additional layouts, full artist activity tracking/cloud sync, custom brush audio import, non-freehand tool sounds and automatic update installation remain unimplemented.
 - Before any redistribution, retain all applicable license files/notices and provide corresponding source. Do not imply KDE endorsement.
 
 Upstream: https://invent.kde.org/graphics/krita | https://github.com/KDE/krita

@@ -3,6 +3,7 @@
 #include "StickProToolIcons.h"
 #include "StickProTimelineStyle.h"
 #include "StickProArtistUi.h"
+#include "StickProUpdate.h"
 #include <QTemporaryDir>
 #include <QImage>
 #include "StickProProfile.h"
@@ -86,6 +87,13 @@ int main(int argc, char **argv)
     check(wav!=StickProArtistUi::toneWav(StickProArtistUi::Event::Mode),"distinct sounds");
     check(StickProArtistUi::toneWav(StickProArtistUi::Event::Pencil)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Marker),"distinct drawing sounds");
     check(StickProArtistUi::toneWav(StickProArtistUi::Event::Eraser)!=StickProArtistUi::toneWav(StickProArtistUi::Event::Soft),"distinct eraser sound");
+    using UpdateResult=StickProUpdate::Result;
+    check(StickProUpdate::evaluate(R"({"tag_name":"v0.2.0","draft":false,"prerelease":false})")==UpdateResult::Newer,"newer release");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v0.1.0","draft":false,"prerelease":false})")==UpdateResult::Current,"same release");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v0.0.9","draft":false,"prerelease":false})")==UpdateResult::Current,"older release");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v99.0.0","draft":false,"prerelease":true})")==UpdateResult::Invalid,"prerelease rejected");
+    check(StickProUpdate::evaluate(R"({"tag_name":"v99.0.0-beta","draft":false,"prerelease":false})")==UpdateResult::Invalid,"malformed tag rejected");
+    check(StickProUpdate::evaluate(QByteArray(262145,'x'))==UpdateResult::Invalid,"oversized update rejected");
     QMainWindow window;
     window.setCentralWidget(new QWidget(&window));
     auto makeDock = [&](const char *id) {
@@ -114,6 +122,9 @@ int main(int argc, char **argv)
     auto *draw = bar->findChild<QPushButton *>(QStringLiteral("stickProDraw"));
     auto *animate = bar->findChild<QPushButton *>(QStringLiteral("stickProAnimate"));
     check(draw && animate, "mode controls missing");
+    StickProUpdate::install(&window);
+    StickProUpdate::install(&window);
+    check(bar->findChildren<QPushButton *>(QStringLiteral("stickProUpdates")).size()==1,"update button installed once");
     StickProArtistUi::install(&window,{});
     StickProArtistUi::install(&window,{});
     check(bar->findChildren<QPushButton *>(QStringLiteral("stickProArtist")).size()==1,"artist button installed once");

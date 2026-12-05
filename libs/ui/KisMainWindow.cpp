@@ -49,6 +49,7 @@
 #include <QActionGroup>
 #include "StickProUi.h"
 #include "StickProArtistUi.h"
+#include "StickProUpdate.h"
 
 #include <kactioncollection.h>
 #include <kactionmenu.h>
@@ -717,6 +718,7 @@ KisMainWindow::KisMainWindow(QUuid uuid)
     connect(this, &KisMainWindow::documentSaved, this, [] {
         StickProArtistUi::controller()->successfulSave();
     });
+    StickProUpdate::install(this);
     this->winId(); // Ensures the native window has been created.
 
 #ifdef Q_OS_ANDROID
