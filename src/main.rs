@@ -13,7 +13,7 @@ use history::HistoryEntry;
 use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration},sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::{self,Receiver,TryRecvError}}};
 #[derive(Clone,Copy,PartialEq,Debug)]
 enum Tool{Pen,Marker,Eraser,Line,Rectangle,Ellipse,Hand}
-const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen"),(Tool::Marker,"Marker"),(Tool::Eraser,"Stroke eraser"),(Tool::Line,"Line"),(Tool::Rectangle,"Rectangle"),(Tool::Ellipse,"Ellipse"),(Tool::Hand,"Pan")];
+const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen (B)"),(Tool::Marker,"Marker (M)"),(Tool::Eraser,"Eraser (E)"),(Tool::Line,"Line (L)"),(Tool::Rectangle,"Rectangle (R)"),(Tool::Ellipse,"Ellipse (O)"),(Tool::Hand,"Pan (H)")];
 #[derive(Clone,Copy,PartialEq)]
 enum Mode{Draw,Animate}
 #[derive(Clone)]
@@ -509,7 +509,19 @@ impl eframe::App for App{
             ctx.request_repaint_after(interval);
         }
         if !ctx.wants_keyboard_input()&&!self.pending_new&&!self.pending_close&&!self.settings&&!self.project_settings_open&&self.draft.is_none()&&self.erase_before.is_none(){
+            if ctx.input(|i|i.key_pressed(egui::Key::Escape)){
+                self.draft=None;
+                if let Some(old)=self.erase_before.take(){self.p=old;self.normalize();}
+                self.stroke_end=None;self.drag=None;self.drag_shift=0;self.status="Current operation cancelled".into();
+            }
             if ctx.input(|i|i.key_pressed(egui::Key::Delete)){self.delete_keys();}
+            if ctx.input(|i|i.key_pressed(egui::Key::B)){self.tool=Tool::Pen;}
+            if ctx.input(|i|i.key_pressed(egui::Key::M)){self.tool=Tool::Marker;}
+            if ctx.input(|i|i.key_pressed(egui::Key::E)){self.tool=Tool::Eraser;}
+            if ctx.input(|i|i.key_pressed(egui::Key::L)){self.tool=Tool::Line;}
+            if ctx.input(|i|i.key_pressed(egui::Key::R)){self.tool=Tool::Rectangle;}
+            if ctx.input(|i|i.key_pressed(egui::Key::O)){self.tool=Tool::Ellipse;}
+            if ctx.input(|i|i.key_pressed(egui::Key::H)){self.tool=Tool::Hand;}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::Z)){if ctx.input(|i|i.modifiers.shift){self.redo()}else{self.undo()}}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::S)){self.save()}
         }

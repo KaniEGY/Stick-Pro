@@ -35,9 +35,15 @@ mod tests{
   let second=export_png_sequence(&p,dir.path(),&cancel,|_|true).unwrap();
   assert_ne!(first,second);assert!(second.join("frame_0003.png").is_file());
  }
- #[test]fn cancellation_stops_the_sequence(){
+ #[test]fn atomic_cancellation_stops_after_current_frame(){
   let dir=tempfile::tempdir().unwrap();let mut p=Project::default();p.width=16;p.height=16;p.length=5;
-  let cancel=AtomicBool::new(false);let result=export_png_sequence(&p,dir.path(),&cancel,|n|n<1);
+  let cancel=AtomicBool::new(false);
+  let result=export_png_sequence(&p,dir.path(),&cancel,|n|{if n==1{cancel.store(true,Ordering::Relaxed);}true});
+  assert_eq!(result.unwrap_err(),"Export cancelled");
+ }
+ #[test]fn disconnected_progress_stops_the_sequence(){
+  let dir=tempfile::tempdir().unwrap();let mut p=Project::default();p.width=16;p.height=16;p.length=5;
+  let cancel=AtomicBool::new(false);let result=export_png_sequence(&p,dir.path(),&cancel,|_|false);
   assert_eq!(result.unwrap_err(),"Export worker disconnected");
  }
 }

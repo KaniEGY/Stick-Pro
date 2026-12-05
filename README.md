@@ -21,10 +21,11 @@ A clean-room Rust implementation of a drawing and 2D animation studio. The exist
 - Timeline drag uses pointer displacement from drag start rather than repeatedly accumulating egui drag deltas.
 - Panel widths/heights, corner radius, UI scale, theme, brush smoothing, accent, zoom and timeline cell width persist locally.
 - Project and recovery saves are atomic and bounded by the same 64 MiB limit.
-- Added brush geometry tests. Pressure, raster brush engine and full runtime UI verification are still pending.
+- Added unit tests for brush geometry, history deltas, recovery snapshots, and PNG sequence export/cancellation. Pressure, raster brush engine and full runtime UI verification are still pending.
 
 ## Keyboard and workflow
-- `Ctrl+S`: save; `Ctrl+Z`: undo; `Ctrl+Shift+Z`: redo.
+- `Ctrl+S`: save; `Ctrl+Z`: undo; `Ctrl+Shift+Z`: redo; `Esc`: cancel the active stroke or erase gesture.
+- Tool shortcuts: `B` pen, `M` marker, `E` eraser, `L` line, `R` rectangle, `O` ellipse, `H` pan.
 - `Ctrl` + click on timeline keys: multi-select; drag a key to move the selected group; `Delete` removes selected keys.
 - Export frames writes `frame_0001.png`, etc. into a newly created `StickPro_Frames` folder (or a numbered sibling), so existing exports are not overwritten. The background job can be cancelled.
 
@@ -35,4 +36,4 @@ A production raster/brush engine, pressure and tilt, custom brush import, masks,
 The new source's licensing policy is pending the repository owner's decision. Third-party dependencies retain their licenses. The older fork's history and licensing remain unchanged. Do not treat development artifacts as a public release.
 
 ## Build
-Install current stable Rust with the Windows MSVC toolchain and Visual Studio C++ Build Tools. Run cargo test, then cargo run --release. The Windows Actions job compiles/tests and uploads an unsigned development EXE only after success. No public release.
+Install current stable Rust with the Windows MSVC toolchain and Visual Studio C++ Build Tools. Run `cargo test --all-targets --locked`, then `cargo run --release --locked`. The Windows Actions job compiles/tests and uploads an unsigned development EXE only after success. No public release.

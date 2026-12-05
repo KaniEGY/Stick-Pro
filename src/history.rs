@@ -1,7 +1,7 @@
 use crate::model::{Layer,Project};
 use std::mem::size_of;
 #[derive(Clone,PartialEq)]
-struct Meta { schema:u32,name:String,width:u32,height:u32,fps:u32,length:u32 }
+pub(crate) struct Meta { schema:u32,name:String,width:u32,height:u32,fps:u32,length:u32 }
 impl From<&Project> for Meta {
  fn from(p:&Project)->Self{Self{schema:p.schema,name:p.name.clone(),width:p.width,height:p.height,fps:p.fps,length:p.length}}
 }
@@ -9,12 +9,12 @@ impl Meta {
  fn apply(&self,p:&mut Project){p.schema=self.schema;p.name=self.name.clone();p.width=self.width;p.height=self.height;p.fps=self.fps;p.length=self.length;}
  fn bytes(&self)->usize{size_of::<Self>().saturating_add(self.name.len())}
 }
-pub enum HistoryEntry {
+pub(crate) enum HistoryEntry {
  Delta{before_meta:Meta,after_meta:Meta,before_layers:Vec<(usize,Layer)>,after_layers:Vec<(usize,Layer)>},
  Structure{before:Project,after:Project},
 }
 impl HistoryEntry {
- pub fn between(before:Project,after:&Project)->Option<Self>{
+ pub(crate) fn between(before:Project,after:&Project)->Option<Self>{
   if before==*after{return None}
   if before.layers.len()!=after.layers.len(){return Some(Self::Structure{before,after:after.clone()});}
   let before_meta=Meta::from(&before);let after_meta=Meta::from(after);
@@ -22,8 +22,8 @@ impl HistoryEntry {
   for (i,(a,b)) in before.layers.iter().zip(&after.layers).enumerate(){if a!=b{before_layers.push((i,a.clone()));after_layers.push((i,b.clone()));}}
   Some(Self::Delta{before_meta,after_meta,before_layers,after_layers})
  }
- pub fn apply_before(&self,p:&mut Project){self.apply(p,false)}
- pub fn apply_after(&self,p:&mut Project){self.apply(p,true)}
+ pub(crate) fn apply_before(&self,p:&mut Project){self.apply(p,false)}
+ pub(crate) fn apply_after(&self,p:&mut Project){self.apply(p,true)}
  fn apply(&self,p:&mut Project,forward:bool){
   match self{
    Self::Structure{before,after}=>*p=if forward{after.clone()}else{before.clone()},
@@ -33,7 +33,7 @@ impl HistoryEntry {
    }
   }
  }
- pub fn estimated_bytes(&self)->usize{
+ pub(crate) fn estimated_bytes(&self)->usize{
   match self{
    Self::Structure{before,after}=>project_bytes(before).saturating_add(project_bytes(after)),
    Self::Delta{before_meta,after_meta,before_layers,after_layers}=>before_meta.bytes().saturating_add(after_meta.bytes())
