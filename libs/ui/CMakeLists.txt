@@ -745,7 +745,14 @@ target_link_libraries(kritaui
 
 # Optional sound effects; an unavailable multimedia backend must not block the editor.
 if(NOT ANDROID)
-    find_package(Qt${QT_MAJOR_VERSION} QUIET COMPONENTS Multimedia)
+    # Query the optional module directly. A second find_package(Qt5 ... COMPONENTS
+    # Multimedia) can mark the already-required umbrella Qt5 package NOT FOUND
+    # if KDE's Qt distribution omits Multimedia, breaking feature_summary().
+    find_package(Qt${QT_MAJOR_VERSION}Multimedia QUIET CONFIG)
+    set_package_properties(Qt${QT_MAJOR_VERSION}Multimedia PROPERTIES TYPE OPTIONAL)
+    if(NOT TARGET Qt${QT_MAJOR_VERSION}::Multimedia)
+        message(STATUS "Stick Pro: Qt Multimedia unavailable; drawing/audio effects disabled")
+    endif()
     if(TARGET Qt${QT_MAJOR_VERSION}::Multimedia)
         target_link_libraries(kritaui PRIVATE Qt${QT_MAJOR_VERSION}::Multimedia)
         target_compile_definitions(kritaui PRIVATE STICKPRO_HAS_MULTIMEDIA=1)

@@ -50,6 +50,11 @@ An independent fork of KDE Krita at upstream commit `4422e28d6c2034bb6fe9d6af5dd
 - Separate configure, compile and install diagnostics now appear directly in the job log and are saved under a single workspace directory for artifact upload. Specify LLVM-MinGW clang/clang++ and the Windows GNU target explicitly instead of leaving compiler selection to CMake.
 - This is a retry and diagnosis improvement, not a claim that the underlying CMake error is solved. No usable executable exists yet.
 
+## Phase 9: optional Qt Multimedia discovery
+- Native Windows attempt 47526370678 successfully selected the compiler, found the required Qt5 components and KDE libraries, and uploaded diagnostics. Configuration stopped at feature_summary reporting the umbrella Qt5 package missing.
+- The optional audio integration previously called find_package(Qt5 ... COMPONENTS Multimedia), which can overwrite the required umbrella package's found status when Multimedia is absent. Query the Multimedia module directly as OPTIONAL instead, preserving the required Qt package state; builds without Multimedia retain all editor functionality except UI sound effects.
+- The next Windows run checks the presence of each required Qt config and reports optional Multimedia availability before configuring. The root-cause hypothesis is pending confirmation by a full native configure/build.
+ 
 ## Test
 ```sh
 cmake -S stick-pro/tests -B build-stick-pro-ui

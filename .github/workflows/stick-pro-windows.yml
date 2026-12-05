@@ -2,7 +2,11 @@ name: Stick Pro native Windows build
 on:
   push:
     branches: ['stick-pro/**']
-    paths: ['.github/workflows/stick-pro-windows.yml', 'stick-pro/build-windows.ps1']
+    paths:
+      - '.github/workflows/stick-pro-windows.yml'
+      - 'stick-pro/build-windows.ps1'
+      - 'libs/ui/CMakeLists.txt'
+      - 'CMakeLists.txt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +52,19 @@ jobs:
           $llvm='C:\sp\llvm-mingw-20251118-ucrt-x86_64'
           & .\PythonEnv\Scripts\python.exe krita-deps-management/tools/setup-env.py --full-krita-env -v C:\sp\PythonEnv -p "$llvm\bin" -p "$llvm\x86_64-w64-mingw32\bin" -p $ninja 2>&1 | Tee-Object "$env:GITHUB_WORKSPACE/dependency-setup.log"
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path C:\sp\env.bat) -or -not (Test-Path C:\sp\_install)) { throw 'KDE dependency setup failed' }
+      - name: Inspect installed Qt modules
+        run: |
+          $root='C:\sp\_install\lib\cmake'
+          foreach ($module in @('Qt5','Qt5Core','Qt5Gui','Qt5Widgets','Qt5Xml','Qt5Network','Qt5PrintSupport','Qt5Svg','Qt5Test','Qt5Concurrent','Qt5Sql')) {
+            $config=Join-Path $root "$module/${module}Config.cmake"
+            if (!(Test-Path $config)) { throw "Required Qt config missing: $config" }
+            Write-Host "Found $module"
+          }
+          if (Test-Path (Join-Path $root 'Qt5Multimedia/Qt5MultimediaConfig.cmake')) {
+            Write-Host 'Optional Qt Multimedia present'
+          } else {
+            Write-Host 'Optional Qt Multimedia absent; audio effects will be disabled'
+          }
       - name: Configure native engine with explicit LLVM-MinGW compiler
         shell: cmd
         run: |
