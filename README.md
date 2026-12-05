@@ -11,6 +11,12 @@ A clean-room Rust implementation of a drawing and 2D animation studio. The exist
 - Local JSON .stick projects, validated loading, atomic save, PNG export with transparency, playback and simple previous-frame onion skin.
 - User-adjustable accent, panel sizing and frame-cell width; accent, zoom and cell width persist locally. Animated toolbar hover transitions.
 
+## Second development milestone
+- Separate brush geometry and design system modules; adjustable freehand smoothing, endpoint preservation and single-click drawing/whole-stroke erasing.
+- Persisted appearance controls: corner radius, UI scale, dark/light standard widgets, accent and smoothing. Custom canvas/timeline chrome remains dark.
+- Avoid cloning existing frame contents when editing existing keys; reject saves larger than the load limit.
+- Added brush geometry tests. Pressure, raster brush engine and full runtime UI verification are still pending.
+
 ## Not yet implemented
 A production raster/brush engine, pressure and tilt, custom brush import, masks, blending modes, fill, pixel eraser, selection transforms, KRA/PSD import, video export, artist system, sound, Arabic shaping/localization, advanced workspace presets, crash recovery and an installer/updater are future work. Preview uses CPU rendering and vector strokes; no feature parity or runtime performance claims. Existing project formats are not compatible with this first model. The reference UI is a design direction, not a screenshot of this application.
 

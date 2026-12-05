@@ -1,12 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod model;
 mod render;
+mod brush;
+mod design;
+use design::{BG,PANEL,GREEN};
 use eframe::egui::{self,Color32,Pos2,Rect,RichText,Stroke,Sense,Vec2,StrokeKind};
 use model::{Project,Layer,Frame,Mark,Cell,MAX_FRAMES,MAX_LAYERS};
 use std::{collections::BTreeSet,path::PathBuf,time::{Instant,Duration}};
-const BG:Color32=Color32::from_rgb(20,22,28);
-const PANEL:Color32=Color32::from_rgb(31,34,42);
-const GREEN:Color32=Color32::from_rgb(81,225,132);
 #[derive(Clone,Copy,PartialEq,Debug)]
 enum Tool{Pen,Marker,Eraser,Line,Rectangle,Ellipse,Hand}
 const TOOLS:[(Tool,&str);7]=[(Tool::Pen,"Pen"),(Tool::Marker,"Marker"),(Tool::Eraser,"Stroke eraser"),(Tool::Line,"Line"),(Tool::Rectangle,"Rectangle"),(Tool::Ellipse,"Ellipse"),(Tool::Hand,"Pan")];
@@ -18,13 +18,16 @@ struct App{
     color:Color32,accent:Color32,width:f32,opacity:f32,zoom:f32,pan:Vec2,
     draft:Option<Mark>, erase_before:Option<Project>,play:bool,last_tick:Instant,
     onion:bool,settings:bool,status:String,drag:Option<Cell>,drag_shift:i32,
-    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<Color32>,
+    cell_width:f32,timeline_height:f32,layer_width:f32,pending_new:bool,pending_close:bool,allow_close:bool,drag_distance:f32,last_theme:Option<(Color32,u8,u32,bool)>, smoothing:f32, radius:u8, ui_scale:f32, light:bool, stroke_end:Option<[f32;2]>,
 }
 impl Default for App{
-    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None}}
+    fn default()->Self{Self{p:Project::default(),path:None,layer:0,time:0,selected:BTreeSet::new(),undo:vec![],redo:vec![],dirty:false,mode:Mode::Animate,tool:Tool::Pen,color:Color32::from_rgb(31,33,40),accent:Color32::from_rgb(255,205,67),width:7.,opacity:1.,zoom:1.,pan:Vec2::ZERO,draft:None,erase_before:None,play:false,last_tick:Instant::now(),onion:false,settings:false,status:"Ready to create".into(),drag:None,drag_shift:0,cell_width:29.,timeline_height:222.,layer_width:240.,pending_new:false,pending_close:false,allow_close:false,drag_distance:0.,last_theme:None,smoothing:0.35,radius:9,ui_scale:1.,light:false,stroke_end:None}}
 }
 #[derive(serde::Serialize,serde::Deserialize)]
-struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32 }
+struct Preferences { accent:[u8;3], cell_width:f32, zoom:f32, #[serde(default="default_smoothing")] smoothing:f32, #[serde(default="default_radius")] radius:u8, #[serde(default="default_scale")] ui_scale:f32, #[serde(default)] light:bool }
+fn default_smoothing()->f32{0.35}
+fn default_radius()->u8{9}
+fn default_scale()->f32{1.}
 impl App{
     fn from_context(cc:&eframe::CreationContext<'_>)->Self{
         let mut app=Self::default();
@@ -32,6 +35,9 @@ impl App{
             app.accent=Color32::from_rgb(p.accent[0],p.accent[1],p.accent[2]);
             if p.cell_width.is_finite(){app.cell_width=p.cell_width.clamp(16.,42.);}
             if p.zoom.is_finite(){app.zoom=p.zoom.clamp(0.25,3.);}
+            if p.smoothing.is_finite(){app.smoothing=p.smoothing.clamp(0.,0.9);}
+            app.radius=p.radius.min(18);app.light=p.light;
+            if p.ui_scale.is_finite(){app.ui_scale=p.ui_scale.clamp(0.8,1.4);}
         }
         app
     }
@@ -92,14 +98,10 @@ impl App{
         }
     }
     fn theme(&mut self,ctx:&egui::Context){
-        if self.last_theme==Some(self.accent){return}
-        self.last_theme=Some(self.accent);
-        let mut v=egui::Visuals::dark();v.panel_fill=PANEL;v.window_fill=PANEL;v.extreme_bg_color=BG;
-        v.widgets.inactive.bg_fill=Color32::from_rgb(42,46,56);
-        v.widgets.hovered.bg_fill=Color32::from_rgb(57,62,74);
-        v.widgets.active.bg_fill=Color32::from_rgb(70,65,43);
-        v.selection.bg_fill=self.accent.gamma_multiply(0.30);v.selection.stroke=Stroke::new(1.5,self.accent);
-        ctx.set_visuals(v);
+        let key=(self.accent,self.radius,self.ui_scale.to_bits(),self.light);
+        if self.last_theme==Some(key){return}
+        self.last_theme=Some(key);
+        design::apply(ctx,self.accent,self.radius,self.ui_scale,self.light);
     }
     fn top(&mut self,ctx:&egui::Context){
         egui::TopBottomPanel::top("header").show(ctx,|ui|{
@@ -127,6 +129,7 @@ impl App{
                 ui.label(RichText::new(format!("{:?}",self.tool)).color(self.accent).strong());
                 ui.add(egui::Slider::new(&mut self.width,1.0..=128.).text("Size"));
                 ui.add(egui::Slider::new(&mut self.opacity,0.05..=1.).text("Opacity"));
+                ui.add(egui::Slider::new(&mut self.smoothing,0.0..=0.9).text("Smooth").custom_formatter(|v,_|format!("{:.0}%",v*100.)));
                 ui.color_edit_button_srgba(&mut self.color);
                 ui.separator();
                 ui.add(egui::Slider::new(&mut self.zoom,0.25..=3.).text("Zoom"));
@@ -143,8 +146,8 @@ impl App{
                     let active=self.tool==tool;
                     let hover=ctx.animate_bool(res.id,res.hovered()||active);
                     let fill=if active{self.accent.gamma_multiply(0.25)}else{Color32::from_rgb((31.+23.*hover) as u8,(34.+25.*hover) as u8,(42.+28.*hover) as u8)};
-                    ui.painter().rect_filled(r,10.,fill);
-                    if active{ui.painter().rect_stroke(r,10.,Stroke::new(1.5,self.accent),StrokeKind::Inside);}
+                    ui.painter().rect_filled(r,self.radius,fill);
+                    if active{ui.painter().rect_stroke(r,self.radius,Stroke::new(1.5,self.accent),StrokeKind::Inside);}
                     icon(ui.painter(),r,tool,if active{self.accent}else{Color32::from_rgb(215,219,228)});
                     if res.on_hover_text(label).clicked(){self.tool=tool;}
                     ui.add_space(3.);
@@ -275,7 +278,7 @@ impl App{
     }
     fn canvas(&mut self,ctx:&egui::Context){
         egui::CentralPanel::default().frame(egui::Frame::default().fill(BG)).show(ctx,|ui|{
-            let avail=ui.available_size();let (r,res)=ui.allocate_exact_size(avail,Sense::drag());
+            let avail=ui.available_size();let (r,res)=ui.allocate_exact_size(avail.max(Vec2::ZERO),Sense::click_and_drag());
             let fit=(r.width()/self.p.width as f32).min(r.height()/self.p.height as f32).max(0.001)*0.94*self.zoom;
             let canvas=Rect::from_center_size(r.center()+self.pan,Vec2::new(self.p.width as f32*fit,self.p.height as f32*fit));
             let painter=ui.painter().with_clip_rect(r.intersect(canvas));
@@ -292,6 +295,7 @@ impl App{
             else if editable{
                 if res.drag_started(){
                     if let Some(pt)=pos{
+                        self.stroke_end=Some(pt);
                         if self.tool==Tool::Eraser{self.erase_before=Some(self.p.clone());}
                         else{
                             let mut rgba=self.color.to_array();rgba[3]=(self.opacity*255.*if self.tool==Tool::Marker{0.42}else{1.}) as u8;
@@ -300,35 +304,48 @@ impl App{
                     }
                 }
                 if res.dragged(){if let Some(pt)=pos{
+                    self.stroke_end=Some(pt);
                     if let Some(d)=self.draft.as_mut(){
                         match self.tool{
                             Tool::Line=>{d.points.truncate(1);d.points.push(pt);}
                             Tool::Rectangle=>{let a=d.points[0];d.points=vec![a,[pt[0],a[1]],pt,[a[0],pt[1]],a];}
                             Tool::Ellipse=>{let a=d.points[0];let mut pts=Vec::with_capacity(49);pts.push(a);for i in 0..=48{let t=i as f32*std::f32::consts::TAU/48.;pts.push([(a[0]+pt[0])/2.+(pt[0]-a[0])/2.*t.cos(),(a[1]+pt[1])/2.+(pt[1]-a[1])/2.*t.sin()]);}d.points=pts;}
-                            _=>{if d.points.last()!=Some(&pt)&&d.points.len()<100000{d.points.push(pt);}}
+                            _=>brush::push_point(d,pt,self.smoothing),
                         }
                     }
                     if self.erase_before.is_some(){
                         let layer=&mut self.p.layers[self.layer];
-                        let hit=|m:&Mark|m.points.iter().any(|p|(p[0]-pt[0]).hypot(p[1]-pt[1])<=self.width+m.width/2.)||m.points.windows(2).any(|w|segment_distance(pt,w[0],w[1])<=self.width+m.width/2.);
+                        let hit=|m:&Mark|brush::hits(m,pt,self.width/2.);
                         if layer.exposed(self.time).is_some_and(|f|f.marks.iter().any(hit)){layer.editable_frame(self.time).marks.retain(|m|!hit(m));}
                     }
                 }}
             }
+            if editable && res.clicked() && self.tool!=Tool::Hand && self.draft.is_none() && self.erase_before.is_none(){
+                if let Some(pt)=pos{
+                    let old=self.p.clone();
+                    if self.tool==Tool::Eraser{
+                        let layer=&mut self.p.layers[self.layer];
+                        if layer.exposed(self.time).is_some_and(|f|f.marks.iter().any(|m|brush::hits(m,pt,self.width/2.))){
+                            layer.editable_frame(self.time).marks.retain(|m|!brush::hits(m,pt,self.width/2.));
+                        }
+                    }else{
+                        let mut rgba=self.color.to_array();rgba[3]=(self.opacity*255.*if self.tool==Tool::Marker{0.42}else{1.}) as u8;
+                        self.p.layers[self.layer].editable_frame(self.time).marks.push(Mark{points:vec![pt],rgba,width:self.width});
+                    }
+                    self.snapshot(old);
+                }
+            }
             if res.drag_stopped()||!ctx.input(|i|i.pointer.primary_down()){
                 if let Some(mut mark)=self.draft.take(){
+                    if matches!(self.tool,Tool::Pen|Tool::Marker){if let Some(pt)=self.stroke_end{brush::finish(&mut mark,pt);}}
                     if self.tool==Tool::Ellipse&&mark.points.len()>1{mark.points.remove(0);}
                     if editable{let old=self.p.clone();self.p.layers[self.layer].editable_frame(self.time).marks.push(mark);self.snapshot(old);}
                 }
                 if let Some(old)=self.erase_before.take(){self.snapshot(old);}
+                self.stroke_end=None;
             }
         });
     }
-}
-fn segment_distance(p:[f32;2],a:[f32;2],b:[f32;2])->f32{
-    let v=[b[0]-a[0],b[1]-a[1]];let den=v[0]*v[0]+v[1]*v[1];
-    let t=if den>0.{(((p[0]-a[0])*v[0]+(p[1]-a[1])*v[1])/den).clamp(0.,1.)}else{0.};
-    (p[0]-a[0]-t*v[0]).hypot(p[1]-a[1]-t*v[1])
 }
 fn paint_mark(p:&egui::Painter,canvas:Rect,scale:f32,m:&Mark,opacity:f32){
     let c=Color32::from_rgba_unmultiplied(m.rgba[0],m.rgba[1],m.rgba[2],(m.rgba[3] as f32*opacity) as u8);
@@ -348,7 +365,7 @@ fn icon(p:&egui::Painter,r:Rect,tool:Tool,c:Color32){
 }
 impl eframe::App for App{
     fn save(&mut self,storage:&mut dyn eframe::Storage){
-        eframe::set_value(storage,"stick.preferences.v1",&Preferences{accent:[self.accent.r(),self.accent.g(),self.accent.b()],cell_width:self.cell_width,zoom:self.zoom});
+        eframe::set_value(storage,"stick.preferences.v1",&Preferences{accent:[self.accent.r(),self.accent.g(),self.accent.b()],cell_width:self.cell_width,zoom:self.zoom,smoothing:self.smoothing,radius:self.radius,ui_scale:self.ui_scale,light:self.light});
     }
     fn update(&mut self,ctx:&egui::Context,_:&mut eframe::Frame){
         self.theme(ctx);
@@ -357,7 +374,7 @@ impl eframe::App for App{
             if elapsed>=interval{let steps=(elapsed.as_secs_f64()/interval.as_secs_f64()).floor() as u32;self.time=(self.time+steps%self.p.length)%self.p.length;self.last_tick=Instant::now();}
             ctx.request_repaint_after(interval);
         }
-        if !ctx.wants_keyboard_input(){
+        if !ctx.wants_keyboard_input()&&!self.pending_new&&!self.pending_close&&!self.settings&&self.draft.is_none()&&self.erase_before.is_none(){
             if ctx.input(|i|i.key_pressed(egui::Key::Delete)){self.delete_keys();}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::Z)){if ctx.input(|i|i.modifiers.shift){self.redo()}else{self.undo()}}
             if ctx.input(|i|i.modifiers.command&&i.key_pressed(egui::Key::S)){self.save()}
@@ -369,6 +386,10 @@ impl eframe::App for App{
             ui.label("Accent color");ui.color_edit_button_srgba(&mut self.accent);
             if ui.button("Classic yellow").clicked(){self.accent=Color32::from_rgb(255,205,67);}
             ui.add(egui::Slider::new(&mut self.cell_width,16.0..=42.).text("Timeline cells"));
+            ui.add(egui::Slider::new(&mut self.radius,0..=18).text("Corner radius"));
+            ui.add(egui::Slider::new(&mut self.ui_scale,0.8..=1.4).text("UI scale"));
+            ui.checkbox(&mut self.light,"Light interface");
+            if ui.button("Reset appearance").clicked(){self.accent=Color32::from_rgb(255,205,67);self.radius=9;self.ui_scale=1.;self.light=false;self.cell_width=29.;}
             ui.label("Drag the timeline and layer dividers to resize panels.");
         });self.settings=open;}
         if self.pending_new{egui::Window::new("Unsaved project").collapsible(false).show(ctx,|ui|{

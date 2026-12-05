@@ -27,8 +27,8 @@ impl Layer {
         self.keys.range(..=time).next_back().map(|(_,f)|f)
     }
     pub fn editable_frame(&mut self,time:u32)->&mut Frame {
-        let prior=self.exposed(time).cloned().unwrap_or_default();
-        self.keys.entry(time).or_insert(prior)
+        if !self.keys.contains_key(&time){let prior=self.exposed(time).cloned().unwrap_or_default();self.keys.insert(time,prior);}
+        self.keys.get_mut(&time).expect("key inserted")
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -92,6 +92,7 @@ impl Project {
         let mut tmp=tempfile::NamedTempFile::new_in(parent).map_err(|e|e.to_string())?;
         serde_json::to_writer(&mut tmp,self).map_err(|e|e.to_string())?;
         tmp.flush().map_err(|e|e.to_string())?;
+        if tmp.as_file().metadata().map_err(|e|e.to_string())?.len()>64*1024*1024{return Err("Project exceeds 64 MiB".into())}
         tmp.as_file().sync_all().map_err(|e|e.to_string())?;
         tmp.persist(path).map_err(|e|e.to_string())?;
         Ok(())
