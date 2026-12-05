@@ -1,0 +1,46 @@
+name: Stick Pro UI smoke tests
+
+on:
+  push:
+    branches:
+      - master
+      - 'stick-pro/**'
+    paths:
+      - 'libs/ui/StickProUi.h'
+      - 'stick-pro/tests/**'
+      - '.github/workflows/stick-pro-ui.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'libs/ui/StickProUi.h'
+      - 'stick-pro/tests/**'
+      - '.github/workflows/stick-pro-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - qt: 5
+            package: qtbase5-dev
+          - qt: 6
+            package: qt6-base-dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Install Qt Widgets and compiler
+        run: sudo apt-get update && sudo apt-get install -y ninja-build g++ ${{ matrix.package }}
+      - name: Configure native UI test
+        run: cmake -S stick-pro/tests -B build-stick-pro-ui -G Ninja -DCMAKE_BUILD_TYPE=Release -DQT_DEFAULT_MAJOR_VERSION=${{ matrix.qt }}
+      - name: Compile
+        run: cmake --build build-stick-pro-ui
+      - name: Run offscreen UI test
+        run: ctest --test-dir build-stick-pro-ui --output-on-failure
